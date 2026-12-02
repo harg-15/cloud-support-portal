@@ -44,7 +44,7 @@ public class AttachmentStorage {
         long totalBytes = nonEmpty.stream().mapToLong(MultipartFile::getSize).sum();
         if (totalBytes > props.maxTotalSize().toBytes()) {
             throw new AttachmentException(HttpStatus.PAYLOAD_TOO_LARGE,
-                    "Attachments exceed %s in total".formatted(props.maxTotalSize()));
+                    "Attachments exceed %d MB in total".formatted(props.maxTotalSize().toMegabytes()));
         }
         return nonEmpty.stream().map(this::detectType).toList();
     }

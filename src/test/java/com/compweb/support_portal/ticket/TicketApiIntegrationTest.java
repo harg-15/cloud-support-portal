@@ -12,6 +12,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockMultipartHttpServletRequestBuilder;
 
 import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
 
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.matchesPattern;
@@ -93,6 +94,16 @@ class TicketApiIntegrationTest {
         mockMvc.perform(request)
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.detail").value(containsString("Maximum 5 files")));
+    }
+
+    @Test
+    void rejectsAttachmentsOverTenMegabytesInTotal() throws Exception {
+        byte[] big = Arrays.copyOf(PNG_BYTES, 5_500_000);   // valid PNG header, ~5.5 MB
+        mockMvc.perform(createTicket(VALID_TICKET)
+                        .file(new MockMultipartFile("files", "a.png", "image/png", big))
+                        .file(new MockMultipartFile("files", "b.png", "image/png", big)))
+                .andExpect(status().isContentTooLarge())
+                .andExpect(jsonPath("$.detail").value("Attachments exceed 10 MB in total"));
     }
 
     @Test
