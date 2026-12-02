@@ -1,5 +1,6 @@
 package com.compweb.support_portal.common;
 
+import com.compweb.support_portal.attachment.AttachmentException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.*;
@@ -57,7 +58,15 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         return handleExceptionInternal(ex, body, headers, status, request);
     }
 
-    // 3. Anything unexpected: log the full error, but never show internals to the client
+    // 3. A rejected attachment: too many files, too large in total, or not a real PNG/JPG
+    @ExceptionHandler(AttachmentException.class)
+    public ProblemDetail handleAttachment(AttachmentException ex) {
+        ProblemDetail body = ProblemDetail.forStatusAndDetail(ex.getStatus(), ex.getMessage());
+        body.setTitle("Invalid attachment");
+        return body;
+    }
+
+    // 4. Anything unexpected: log the full error, but never show internals to the client
     @ExceptionHandler(Exception.class)
     public ProblemDetail handleUnexpected(Exception ex) {
         log.error("Unexpected error", ex);
