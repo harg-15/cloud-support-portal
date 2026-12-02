@@ -1,4 +1,4 @@
-package com.compweb.support_portal.Ticket;
+package com.compweb.support_portal.ticket;
 
 public enum ComplaintType {
     COMPLAINT,

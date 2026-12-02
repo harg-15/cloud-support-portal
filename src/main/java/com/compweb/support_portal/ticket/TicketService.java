@@ -1,7 +1,7 @@
-package com.compweb.support_portal.Ticket;
+package com.compweb.support_portal.ticket;
 
-import com.compweb.support_portal.Ticket.dto.CreateTicketRequest;
-import com.compweb.support_portal.Ticket.dto.TicketCreatedResponse;
+import com.compweb.support_portal.ticket.dto.CreateTicketRequest;
+import com.compweb.support_portal.ticket.dto.TicketCreatedResponse;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 

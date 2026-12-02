@@ -1,6 +1,6 @@
-package com.compweb.support_portal.Ticket.dto;
+package com.compweb.support_portal.ticket.dto;
 
-import com.compweb.support_portal.Ticket.TicketStatus;
+import com.compweb.support_portal.ticket.TicketStatus;
 
 import java.time.Instant;
 

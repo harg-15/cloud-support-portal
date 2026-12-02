@@ -1,8 +1,5 @@
-package com.compweb.support_portal.Ticket;
+package com.compweb.support_portal.ticket;
 
-import com.compweb.support_portal.Ticket.ComplaintType;
-import com.compweb.support_portal.Ticket.Priority;
-import com.compweb.support_portal.Ticket.TicketStatus;
 import jakarta.persistence.*;
 import lombok.Getter;
 import lombok.NoArgsConstructor;

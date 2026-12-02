@@ -1,4 +1,4 @@
-package com.compweb.support_portal.Ticket;
+package com.compweb.support_portal.ticket;
 
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;

@@ -1,8 +1,8 @@
-package com.compweb.support_portal.Ticket.dto;
+package com.compweb.support_portal.ticket.dto;
 
 
-import com.compweb.support_portal.Ticket.ComplaintType;
-import com.compweb.support_portal.Ticket.Priority;
+import com.compweb.support_portal.ticket.ComplaintType;
+import com.compweb.support_portal.ticket.Priority;
 import jakarta.validation.constraints.*;
 
 public record CreateTicketRequest(
