@@ -1,0 +1,48 @@
+Table support_ticket {
+  id bigint [pk, increment]
+  ticket_no varchar(20) [unique, not null, note: 'CW-YYYYMMDD-XXXX']
+  customer_name varchar(100) [not null]
+  email varchar(255) [not null]
+  cc_emails varchar(500) [note: 'optional, comma-separated']
+  priority varchar(10) [not null, note: 'LOW, MEDIUM, HIGH']
+  complaint_type varchar(30) [not null, note: 'COMPLAINT, PURCHASE_ORDER, REQUIREMENT']
+  contact_no varchar(20) [not null]
+  organization_name varchar(150) [not null]
+  cloud_username varchar(100) [not null]
+  server_name_or_ip varchar(100) [not null]
+  subject varchar(200) [not null]
+  message text [not null]
+  status varchar(20) [not null, default: 'OPEN', note: 'OPEN, IN_PROGRESS, RESOLVED, CLOSED']
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+  deleted_at timestamptz [note: 'soft delete']
+}
+
+Table ticket_attachment {
+  id bigint [pk, increment]
+  ticket_id bigint [not null, ref: > support_ticket.id]
+  original_file_name varchar(255) [not null]
+  stored_file_name varchar(100) [not null, unique, note: 'random UUID name on disk']
+  content_type varchar(100) [not null, note: 'image/png or image/jpeg']
+  size_bytes bigint [not null]
+  created_at timestamptz [not null]
+}
+
+Table ticket_comment {
+  id bigint [pk, increment]
+  ticket_id bigint [not null, ref: > support_ticket.id]
+  admin_user_id bigint [not null, ref: > admin_user.id]
+  type varchar(20) [not null, note: 'INTERNAL_NOTE, CUSTOMER_REPLY']
+  body text [not null]
+  created_at timestamptz [not null]
+}
+
+Table admin_user {
+  id bigint [pk, increment]
+  name varchar(100) [not null]
+  email varchar(255) [unique, not null]
+  password_hash varchar(100) [not null, note: 'BCrypt hash']
+  role varchar(20) [not null, default: 'ADMIN']
+  active boolean [not null, default: true]
+  created_at timestamptz [not null]
+}

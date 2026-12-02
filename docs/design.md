@@ -1,0 +1,280 @@
+# Cloud Support Request Portal — Design Document
+
+| | |
+|---|---|
+| **Author** | Harshit Goyal |
+| **Reviewer** | Sulabh |
+| **Version** | 1.0 |
+| **Date** | 2 December 2026 |
+| **Status** | Approved for development |
+
+## 1. Overview
+CompWeb's customers need a simple way to report problems with their cloud
+servers. This system lets a customer submit a support request through a web
+form and receive a ticket number immediately. The support team uses a separate
+internal admin application to view, search and manage all requests.
+
+### Goals
+- Customers can submit a support request with screenshots in under a minute.
+- Every request gets a unique ticket number and is never lost.
+- The support team is notified by email for every new request.
+- The support team can track and manage every request from one place.
+
+## 2. Architecture
+
+```
+Customer App (React) ──┐
+                       ├──► Spring Boot API ──► PostgreSQL
+Admin App (React) ─────┘          │
+                                  └──► SMTP mail server
+```
+
+| Component | Responsibility |
+|---|---|
+| Customer App | Public website with the support request form |
+| Admin App | Internal website for the support team; reachable only from the company network; requires login |
+| Spring Boot API | All business logic: validation, ticket numbers, storage, emails. Both apps talk only to this API. |
+| PostgreSQL | Stores tickets, attachment details, comments and admin users |
+| SMTP mail server | Sends notification emails (MailHog in development) |
+
+### Repository structure
+```
+cloud-support-portal/
+├── src/                ← Spring Boot API
+├── frontend/customer/  ← Customer App
+├── frontend/admin/     ← Admin App
+├── docs/               ← design and diagrams
+└── docker-compose.yml  ← runs the full system locally
+```
+
+**Rationale for two separate apps:** customers never download admin code, each
+app can be released independently, and the admin app can be kept off the
+public internet.
+
+## 3. Users and capabilities
+
+### Customer (no account required)
+- Submit a support request with up to 5 image attachments (PNG or JPG)
+- Receive a confirmation email with the ticket number; CC addresses receive it too
+- Receive replies from the support team by email
+
+### Admin (support team; login required; company network only)
+- Log in and log out
+- View dashboard counts: total, open, in progress, resolved, closed
+- List tickets, 20 per page, newest first
+- Search by ticket number, customer name or email
+- Filter by status and priority
+- View full ticket details and attachments
+- Change a ticket's status
+- Edit selected ticket fields (see section 5.2)
+- Add internal notes visible only to the support team
+- Reply to the customer (saved on the ticket and sent by email)
+- Delete a ticket (soft delete)
+
+## 4. Data model
+
+![ER Diagram](er-diagram.png)
+
+### 4.1 support_ticket
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| id | BIGINT | yes | primary key, auto-generated |
+| ticket_no | VARCHAR(20) | yes | unique, format CW-YYYYMMDD-XXXX |
+| customer_name | VARCHAR(100) | yes | |
+| email | VARCHAR(255) | yes | |
+| cc_emails | VARCHAR(500) | no | comma-separated |
+| priority | VARCHAR(10) | yes | LOW, MEDIUM, HIGH |
+| complaint_type | VARCHAR(30) | yes | COMPLAINT, PURCHASE_ORDER, REQUIREMENT |
+| contact_no | VARCHAR(20) | yes | with country code |
+| organization_name | VARCHAR(150) | yes | |
+| cloud_username | VARCHAR(100) | yes | |
+| server_name_or_ip | VARCHAR(100) | yes | |
+| subject | VARCHAR(200) | yes | |
+| message | TEXT | yes | max 5000 characters |
+| status | VARCHAR(20) | yes | default OPEN |
+| created_at | TIMESTAMPTZ | yes | |
+| updated_at | TIMESTAMPTZ | yes | |
+| deleted_at | TIMESTAMPTZ | no | set when soft-deleted |
+
+### 4.2 ticket_attachment
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| id | BIGINT | yes | primary key |
+| ticket_id | BIGINT | yes | foreign key → support_ticket.id |
+| original_file_name | VARCHAR(255) | yes | name uploaded by the customer |
+| stored_file_name | VARCHAR(100) | yes | unique, random UUID name on disk |
+| content_type | VARCHAR(100) | yes | image/png or image/jpeg |
+| size_bytes | BIGINT | yes | |
+| created_at | TIMESTAMPTZ | yes | |
+
+### 4.3 ticket_comment
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| id | BIGINT | yes | primary key |
+| ticket_id | BIGINT | yes | foreign key → support_ticket.id |
+| admin_user_id | BIGINT | yes | foreign key → admin_user.id (author) |
+| type | VARCHAR(20) | yes | INTERNAL_NOTE or CUSTOMER_REPLY |
+| body | TEXT | yes | max 5000 characters |
+| created_at | TIMESTAMPTZ | yes | |
+
+### 4.4 admin_user
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| id | BIGINT | yes | primary key |
+| name | VARCHAR(100) | yes | |
+| email | VARCHAR(255) | yes | unique, used to log in |
+| password_hash | VARCHAR(100) | yes | BCrypt hash |
+| role | VARCHAR(20) | yes | ADMIN |
+| active | BOOLEAN | yes | inactive users cannot log in |
+| created_at | TIMESTAMPTZ | yes | |
+
+### 4.5 Relationships
+- A ticket has 0–5 attachments. Each attachment belongs to one ticket.
+- A ticket has 0 or more comments. Each comment is written by one admin.
+
+### 4.6 Design decisions
+- **Text columns instead of database enums** for priority, status, type: new
+  values can be added without a schema change. Allowed values are enforced in
+  Java and by CHECK constraints.
+- **TIMESTAMPTZ** for all times, so values stay correct across time zones.
+- **Files stored on disk, not in the database.** The database stores only
+  file details, which keeps it small and fast.
+- **Random stored file names** prevent name collisions and path-traversal
+  attacks (e.g. a file named "../../etc/passwd").
+- **Customer data stored on the ticket**, not in a separate table, because
+  customers do not have accounts.
+- **Notes and replies share one table** with a type column, because they have
+  identical fields.
+- **Soft delete** keeps deleted tickets for audit and recovery. All normal
+  queries exclude rows where deleted_at is set.
+
+## 5. Business rules
+
+### 5.1 Ticket status lifecycle
+
+```
+OPEN ──► IN_PROGRESS ──► RESOLVED ──► CLOSED
+  │            ▲              │
+  │            └──────────────┘  (reopened)
+  └──────────────────────────────► CLOSED  (spam or duplicate)
+```
+
+| From | Allowed transitions |
+|---|---|
+| OPEN | IN_PROGRESS, CLOSED |
+| IN_PROGRESS | RESOLVED |
+| RESOLVED | IN_PROGRESS, CLOSED |
+| CLOSED | none (final) |
+
+Invalid transitions are rejected with HTTP 409 Conflict.
+
+### 5.2 Editable fields
+Admins may edit: priority, complaint type, subject, contact number,
+server name/IP.
+
+Never editable: ticket number, customer email, original message, created date.
+These form the record of the customer's original request; corrections are
+added as internal notes.
+
+### 5.3 Ticket numbers
+Format: CW-YYYYMMDD-XXXX, where XXXX restarts at 0001 each day.
+Numbers are guaranteed unique even when requests arrive at the same moment,
+enforced by the database (sequence and unique constraint).
+
+## 6. Main flows
+
+### 6.1 Submit a ticket
+1. Customer completes the form and clicks Submit.
+2. The Customer App sends the form and files to `POST /api/tickets`.
+3. The API validates all fields and files (section 8).
+4. The API generates the next ticket number.
+5. The API saves the ticket and attachment records in one transaction and
+   stores the files on disk.
+6. The API returns the ticket number immediately.
+7. In the background, the API sends:
+    - a "New support request" email to the support team address
+    - a "Request received" email to the customer and all CC addresses
+
+**Rationale for background emails:** email delivery can be slow or fail. The
+customer should not wait for it, and a mail failure must never lose a ticket.
+
+### 6.2 Reply to a customer
+1. Admin writes a reply on the ticket page.
+2. The API saves it as a CUSTOMER_REPLY comment.
+3. In the background, the reply is emailed to the customer and CC addresses.
+
+### 6.3 Error handling
+| Situation | Response |
+|---|---|
+| Missing or invalid field | 400, with a message for each invalid field; nothing saved |
+| More than 5 files | 400 "Maximum 5 files allowed"; nothing saved |
+| Files over 10 MB in total | 413 "Attachments exceed 10 MB"; nothing saved |
+| File is not PNG or JPG | 400 "Only PNG and JPG images are allowed"; nothing saved |
+| Invalid status change | 409 Conflict |
+| Ticket not found | 404 |
+| Not logged in / token expired | 401 |
+| Database unavailable | 500 "Please try again later"; error logged |
+| File storage fails | whole request rolled back; no ticket without its files |
+| Mail server unavailable | ticket still saved; failure logged and retried |
+
+## 7. API
+
+| Method | Path | Access | Purpose |
+|---|---|---|---|
+| POST | /api/tickets | Public | Submit a ticket with attachments |
+| POST | /api/auth/login | Public (internal network) | Admin login; returns a JWT |
+| GET | /api/admin/dashboard/summary | Admin | Ticket counts by status |
+| GET | /api/admin/tickets | Admin | List with page, size, search, status, priority |
+| GET | /api/admin/tickets/{id} | Admin | Ticket details |
+| PATCH | /api/admin/tickets/{id} | Admin | Edit allowed fields |
+| PATCH | /api/admin/tickets/{id}/status | Admin | Change status |
+| DELETE | /api/admin/tickets/{id} | Admin | Soft delete |
+| GET | /api/admin/tickets/{id}/attachments/{attachmentId} | Admin | View or download a file |
+| GET | /api/admin/tickets/{id}/comments | Admin | List notes and replies |
+| POST | /api/admin/tickets/{id}/comments | Admin | Add a note or reply |
+
+Interactive API documentation is available through Swagger UI.
+
+## 8. Validation rules
+| Field | Rule |
+|---|---|
+| Name | required, 2–100 characters |
+| Email | required, valid email format |
+| CC | optional; valid emails; max 5 addresses |
+| Priority | required; LOW, MEDIUM or HIGH |
+| Complaint type | required; COMPLAINT, PURCHASE_ORDER or REQUIREMENT |
+| Contact number | required; digits, spaces and +; 10–20 characters |
+| Organization, cloud username, server | required; max lengths per section 4.1 |
+| Subject | required; max 200 characters |
+| Message | required; max 5000 characters |
+| Attachments | optional; max 5 files; max 10 MB in total; PNG or JPG only, verified by file content, not just extension |
+
+Rules are checked in the Customer App for fast feedback and enforced by the
+API, because the API can be called directly.
+
+## 9. Security
+- The Admin App and `/api/admin/**` are reachable only from the company network.
+- Every `/api/admin/**` request also requires a valid JWT (defense in depth).
+- Admin passwords are stored only as BCrypt hashes.
+- The public endpoint validates every field and file and limits upload size.
+- Uploaded files are renamed and never served from a public folder.
+- Secrets (database, SMTP) come from environment variables and are never
+  committed to Git.
+
+## 10. Configuration
+| Setting | Development | Production |
+|---|---|---|
+| Support team email | backoffice@compwebsol.in | cloud support address |
+| SMTP server | MailHog (local) | provided by CompWeb |
+| Max files per ticket | 5 | 5 |
+| Max total attachment size | 10 MB | 10 MB |
+| Database credentials | `.env` file | server environment variables |
+
+All limits are configurable without code changes.
+
+## 11. Future enhancements
+- Reliable email delivery through a message queue with automatic retries
+- Customer page to check ticket status by ticket number
+- Assign tickets to specific support staff
+- SLA tracking based on priority
+- Full audit history of every change
