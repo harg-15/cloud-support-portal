@@ -1,3 +1,26 @@
+import { Navigate, Outlet, Route, Routes } from 'react-router-dom'
+import AuthProvider from './auth/AuthProvider.jsx'
+import RequireAuth from './auth/RequireAuth.jsx'
+import LoginPage from './pages/LoginPage.jsx'
+import NotFoundPage from './pages/NotFoundPage.jsx'
+
 export default function App() {
-  return null
+  return (
+    <AuthProvider>
+      <Routes>
+        <Route path="/login" element={<LoginPage />} />
+        <Route
+          element={
+            <RequireAuth>
+              <Outlet />
+            </RequireAuth>
+          }
+        >
+          <Route index element={<Navigate to="/dashboard" replace />} />
+          <Route path="dashboard" element={null} />
+        </Route>
+        <Route path="*" element={<NotFoundPage />} />
+      </Routes>
+    </AuthProvider>
+  )
 }
