@@ -21,7 +21,7 @@ export const PRIORITIES = {
   HIGH: { label: 'High', tone: TONES.red },
 }
 
-export const TOTAL_TONE = TONES.blue
+export const TOTAL_TONE = { text: '#491e72', dot: '#7c4dae', background: '#f4eefa', border: '#d8c6ec' }
 
 export const COMPLAINT_TYPES = {
   COMPLAINT: 'Complaint',
