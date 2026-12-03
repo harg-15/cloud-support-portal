@@ -10,6 +10,7 @@ import NotFoundPage from './pages/NotFoundPage.jsx'
 
 // The ticket pages pull in the DataGrid, so they load on first visit
 const TicketsPage = lazy(() => import('./pages/TicketsPage.jsx'))
+const TicketDetailPage = lazy(() => import('./pages/TicketDetailPage.jsx'))
 
 export default function App() {
   return (
@@ -30,6 +31,14 @@ export default function App() {
             element={
               <Suspense fallback={<LinearProgress aria-label="Loading page" />}>
                 <TicketsPage />
+              </Suspense>
+            }
+          />
+          <Route
+            path="tickets/:id"
+            element={
+              <Suspense fallback={<LinearProgress aria-label="Loading page" />}>
+                <TicketDetailPage />
               </Suspense>
             }
           />
