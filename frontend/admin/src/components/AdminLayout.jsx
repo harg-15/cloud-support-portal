@@ -19,7 +19,7 @@ import LogoutIcon from '@mui/icons-material/Logout'
 import MenuIcon from '@mui/icons-material/Menu'
 import { usingMocks } from '../api/client.js'
 import { useAuth } from '../auth/AuthContext.js'
-import Wordmark from './Wordmark.jsx'
+import Logo from './Logo.jsx'
 
 const DRAWER_WIDTH = 232
 
@@ -102,19 +102,20 @@ export default function AdminLayout() {
           >
             <MenuIcon />
           </IconButton>
-          <Wordmark inverted compact />
+          <Logo variant="white" height={26} />
           <Box
             component="span"
             sx={{
               display: { xs: 'none', sm: 'block' },
               pl: 1.5,
-              borderLeft: '1px solid rgba(255,255,255,0.3)',
-              fontSize: '0.875rem',
+              borderLeft: '1px solid rgba(255,255,255,0.35)',
+              fontSize: '0.9375rem',
               lineHeight: 1.4,
-              opacity: 0.8,
+              whiteSpace: 'nowrap',
+              opacity: 0.9,
             }}
           >
-            Admin
+            Cloud Support Admin
           </Box>
           {usingMocks && (
             <Box
