@@ -4,7 +4,6 @@ import AppBar from '@mui/material/AppBar'
 import Avatar from '@mui/material/Avatar'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
-import Chip from '@mui/material/Chip'
 import Drawer from '@mui/material/Drawer'
 import IconButton from '@mui/material/IconButton'
 import List from '@mui/material/List'
@@ -20,7 +19,7 @@ import LogoutIcon from '@mui/icons-material/Logout'
 import MenuIcon from '@mui/icons-material/Menu'
 import { usingMocks } from '../api/client.js'
 import { useAuth } from '../auth/AuthContext.js'
-import BrandMark from './BrandMark.jsx'
+import Wordmark from './Wordmark.jsx'
 
 const DRAWER_WIDTH = 232
 
@@ -103,37 +102,40 @@ export default function AdminLayout() {
           >
             <MenuIcon />
           </IconButton>
-          <BrandMark inverted />
-          <Typography
-            component="div"
+          <Wordmark inverted compact />
+          <Box
+            component="span"
             sx={{
-              fontWeight: 600,
-              fontSize: '1.05rem',
-              whiteSpace: 'nowrap',
               display: { xs: 'none', sm: 'block' },
+              pl: 1.5,
+              borderLeft: '1px solid rgba(255,255,255,0.3)',
+              fontSize: '0.875rem',
+              lineHeight: 1.4,
+              opacity: 0.8,
             }}
           >
-            CompWeb Cloud Support
-          </Typography>
-          <Typography
-            component="div"
-            sx={{ opacity: 0.7, fontSize: '0.9rem', display: { xs: 'none', sm: 'block' } }}
-          >
             Admin
-          </Typography>
+          </Box>
           {usingMocks && (
-            <Chip
-              label="MOCK DATA"
-              size="small"
+            <Box
+              component="span"
               title="Data comes from src/api/mock.js, not the backend"
               sx={{
-                bgcolor: '#fde68a',
-                color: '#78350f',
-                fontWeight: 700,
-                fontSize: '0.7rem',
-                letterSpacing: '0.04em',
+                ml: 0.5,
+                px: 0.75,
+                py: 0.125,
+                border: '1px solid rgba(255,255,255,0.45)',
+                borderRadius: 0.5,
+                fontSize: '0.6875rem',
+                fontWeight: 600,
+                letterSpacing: '0.06em',
+                lineHeight: 1.6,
+                whiteSpace: 'nowrap',
+                color: 'rgba(255,255,255,0.9)',
               }}
-            />
+            >
+              MOCK DATA
+            </Box>
           )}
 
           <Box sx={{ flexGrow: 1 }} />
