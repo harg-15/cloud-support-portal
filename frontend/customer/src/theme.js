@@ -12,9 +12,9 @@ const fontStack = [
 
 const theme = createTheme({
   palette: {
-    primary: { main: '#1e3a8a' },
+    primary: { main: '#491e72', dark: '#36155a', light: '#6b3f99' },
     secondary: { main: '#16a34a' },
-    background: { default: '#f4f6fa', paper: '#ffffff' },
+    background: { default: '#f6f5f9', paper: '#ffffff' },
     text: { primary: '#111827', secondary: '#4b5563' },
     divider: '#e5e7eb',
   },
