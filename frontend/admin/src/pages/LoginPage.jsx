@@ -14,7 +14,7 @@ import VisibilityOutlinedIcon from '@mui/icons-material/VisibilityOutlined'
 import { usingMocks } from '../api/client.js'
 import { parseApiError } from '../api/errors.js'
 import { useAuth } from '../auth/AuthContext.js'
-import BrandMark from '../components/BrandMark.jsx'
+import Wordmark from '../components/Wordmark.jsx'
 import { safeRedirect } from '../utils/safeRedirect.js'
 
 export default function LoginPage() {
@@ -71,14 +71,11 @@ export default function LoginPage() {
       }}
     >
       <Box sx={{ width: '100%', maxWidth: 400 }}>
-        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, mb: 3 }}>
-          <BrandMark size={36} />
-          <Box>
-            <Typography sx={{ fontWeight: 600, lineHeight: 1.2 }}>CompWeb Cloud Support</Typography>
-            <Typography variant="body2" color="text.secondary">
-              Support team console
-            </Typography>
-          </Box>
+        <Box sx={{ mb: 3 }}>
+          <Wordmark />
+          <Typography variant="body2" color="text.secondary" sx={{ mt: 0.25 }}>
+            Support team console
+          </Typography>
         </Box>
 
         <Paper variant="outlined" sx={{ p: { xs: 3, sm: 4 } }}>
