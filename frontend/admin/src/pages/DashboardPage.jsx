@@ -21,7 +21,7 @@ import PageHeader from '../components/PageHeader.jsx'
 import StatusChip from '../components/StatusChip.jsx'
 import useRequest from '../hooks/useRequest.js'
 import { formatDateTime } from '../utils/format.js'
-import { STATUSES } from '../utils/labels.js'
+import { STATUSES, TOTAL_TONE } from '../utils/labels.js'
 
 const CARDS = [
   { key: 'total', label: 'Total', status: null, icon: ConfirmationNumberOutlinedIcon },
@@ -31,10 +31,9 @@ const CARDS = [
   { key: 'closed', label: 'Closed', status: 'CLOSED', icon: LockOutlinedIcon },
 ]
 
-function toneFor(theme, status) {
-  const color = status ? STATUSES[status].color : 'primary'
-  if (color === 'default') return { main: theme.palette.grey[600], soft: theme.palette.grey[200] }
-  return { main: theme.palette[color].main, soft: alpha(theme.palette[color].main, 0.12) }
+function toneFor(status) {
+  const tone = status ? STATUSES[status].tone : TOTAL_TONE
+  return { main: tone.dot, soft: tone.background, text: tone.text }
 }
 
 function StatCard({ card, value, total, loading }) {
@@ -56,7 +55,7 @@ function StatCard({ card, value, total, loading }) {
         borderRadius: 1,
         transition: 'border-color 120ms, box-shadow 120ms',
         '&:hover, &.Mui-focusVisible': {
-          borderColor: toneFor(theme, card.status).main,
+          borderColor: toneFor(card.status).main,
           boxShadow: `0 1px 3px ${alpha(theme.palette.common.black, 0.08)}`,
         },
       })}
@@ -66,15 +65,15 @@ function StatCard({ card, value, total, loading }) {
           {card.label}
         </Typography>
         <Box
-          sx={(theme) => ({
+          sx={{
             width: 32,
             height: 32,
             borderRadius: 1,
             display: 'grid',
             placeItems: 'center',
-            bgcolor: toneFor(theme, card.status).soft,
-            color: toneFor(theme, card.status).main,
-          })}
+            bgcolor: toneFor(card.status).soft,
+            color: toneFor(card.status).text,
+          }}
         >
           <Icon sx={{ fontSize: 18 }} />
         </Box>
@@ -163,7 +162,7 @@ function RecentTickets({ tickets, loading }) {
                 <Typography variant="body2" color="text.secondary" sx={{ whiteSpace: 'nowrap' }}>
                   {formatDateTime(ticket.createdAt)}
                 </Typography>
-                <Box sx={{ width: 96, textAlign: 'right' }}>
+                <Box sx={{ minWidth: 112, display: 'flex', justifyContent: 'flex-end' }}>
                   <StatusChip status={ticket.status} />
                 </Box>
               </Box>
