@@ -14,7 +14,7 @@ import VisibilityOutlinedIcon from '@mui/icons-material/VisibilityOutlined'
 import { usingMocks } from '../api/client.js'
 import { parseApiError } from '../api/errors.js'
 import { useAuth } from '../auth/AuthContext.js'
-import Wordmark from '../components/Wordmark.jsx'
+import Logo from '../components/Logo.jsx'
 import { safeRedirect } from '../utils/safeRedirect.js'
 
 export default function LoginPage() {
@@ -71,10 +71,10 @@ export default function LoginPage() {
       }}
     >
       <Box sx={{ width: '100%', maxWidth: 400 }}>
-        <Box sx={{ mb: 3 }}>
-          <Wordmark />
-          <Typography variant="body2" color="text.secondary" sx={{ mt: 0.25 }}>
-            Support team console
+        <Box sx={{ mb: 3, display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
+          <Logo height={60} />
+          <Typography variant="body2" color="text.secondary" sx={{ mt: 1.5 }}>
+            Cloud Support · Support team console
           </Typography>
         </Box>
 
