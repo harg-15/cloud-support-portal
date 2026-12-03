@@ -11,6 +11,16 @@ Java 21, Spring Boot 4.2, PostgreSQL 17, Flyway, Docker Compose, React (Vite) + 
 3. Run the app: `./mvnw spring-boot:run`
 4. App runs on http://localhost:8080
 
+### Frontend
+The Customer App (support request form) and the Admin App (support team console) are separate React apps in `frontend/`. With the backend running, start each one in its own terminal from the repository root:
+
+```bash
+cd frontend/customer && npm install && npm run dev   # http://localhost:5173
+cd frontend/admin && npm install && npm run dev      # http://localhost:5174
+```
+
+The Admin App starts in mock mode, so it also works without the backend. See [frontend/README.md](frontend/README.md) for mock mode, tests, Docker images and configuration.
+
 ## Environment Variables
 | Variable | Description |
 |---|---|
