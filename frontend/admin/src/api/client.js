@@ -1,9 +1,14 @@
 import axios from 'axios'
 import { clearSession, loadSession } from '../auth/session.js'
+import mockAdapter from './mock.js'
+
+// Never in a production build: the mock accepts any well-formed token
+export const usingMocks = import.meta.env.DEV && import.meta.env.VITE_USE_MOCKS === 'true'
 
 const client = axios.create({
   baseURL: '/api',
   timeout: 30_000,
+  ...(usingMocks && { adapter: mockAdapter }),
 })
 
 let handleSessionExpired = () => {}
