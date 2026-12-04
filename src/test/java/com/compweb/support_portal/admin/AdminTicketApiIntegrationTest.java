@@ -18,6 +18,8 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.Instant;
 
 import static org.hamcrest.Matchers.contains;
@@ -26,6 +28,8 @@ import static org.hamcrest.Matchers.containsString;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -341,5 +345,69 @@ class AdminTicketApiIntegrationTest {
     void unknownStatusFilterIs400() throws Exception {
         mockMvc.perform(get("/api/admin/tickets").param("status", "DONE"))
                 .andExpect(status().isBadRequest());
+    }
+
+    // --- GET /api/admin/tickets/{id}/attachments/{attachmentId} ---
+
+    private static final byte[] PNG_BYTES = {(byte) 0x89, 'P', 'N', 'G', 0x0D, 0x0A, 0x1A, 0x0A, 1, 2, 3};
+
+    /** Saves a ticket with one PNG whose bytes are really on disk, in the test storage folder. */
+    private SupportTicket saveTicketWithPng(String ticketNo, String storedName) throws Exception {
+        Path folder = Path.of("target/test-uploads");
+        Files.createDirectories(folder);
+        Files.write(folder.resolve(storedName), PNG_BYTES);
+
+        SupportTicket ticket = saveTicket(ticketNo, "Rahul Sharma");
+        TicketAttachment file = new TicketAttachment();
+        file.setOriginalFileName("error screenshot.png");
+        file.setStoredFileName(storedName);
+        file.setContentType("image/png");
+        file.setSizeBytes(PNG_BYTES.length);
+        ticket.addAttachment(file);
+        return tickets.save(ticket);
+    }
+
+    @Test
+    void attachmentIsServedWithItsTypeAndName() throws Exception {
+        SupportTicket ticket = saveTicketWithPng("CW-20261203-0001", "admin-test-1.png");
+        Long attachmentId = ticket.getAttachments().getFirst().getId();
+
+        mockMvc.perform(get("/api/admin/tickets/{id}/attachments/{attachmentId}", ticket.getId(), attachmentId))
+                .andExpect(status().isOk())
+                .andExpect(content().contentType("image/png"))
+                .andExpect(content().bytes(PNG_BYTES))
+                .andExpect(header().string("Content-Disposition", containsString("inline")))
+                .andExpect(header().string("Content-Disposition", containsString("error")))
+                .andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(header().string("X-Content-Type-Options", "nosniff"));
+    }
+
+    @Test
+    void attachmentOfAnotherTicketIs404() throws Exception {
+        SupportTicket withFile = saveTicketWithPng("CW-20261203-0001", "admin-test-2.png");
+        SupportTicket other = saveTicket("CW-20261203-0002", "Priya Nair");
+        Long attachmentId = withFile.getAttachments().getFirst().getId();
+
+        mockMvc.perform(get("/api/admin/tickets/{id}/attachments/{attachmentId}", other.getId(), attachmentId))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void unknownAttachmentIs404() throws Exception {
+        SupportTicket ticket = saveTicket("CW-20261203-0001", "Rahul Sharma");
+
+        mockMvc.perform(get("/api/admin/tickets/{id}/attachments/{attachmentId}", ticket.getId(), 999))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.detail").value("Attachment 999 not found"));
+    }
+
+    @Test
+    void attachmentWhoseFileIsGoneIs404() throws Exception {
+        SupportTicket ticket = saveTicketWithPng("CW-20261203-0001", "admin-test-3.png");
+        Files.delete(Path.of("target/test-uploads/admin-test-3.png"));
+        Long attachmentId = ticket.getAttachments().getFirst().getId();
+
+        mockMvc.perform(get("/api/admin/tickets/{id}/attachments/{attachmentId}", ticket.getId(), attachmentId))
+                .andExpect(status().isNotFound());
     }
 }
