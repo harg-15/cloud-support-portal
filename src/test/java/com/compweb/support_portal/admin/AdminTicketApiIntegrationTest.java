@@ -13,13 +13,19 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
+import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
 
 import java.time.Instant;
 
+import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.containsInAnyOrder;
+import static org.hamcrest.Matchers.containsString;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -111,5 +117,69 @@ class AdminTicketApiIntegrationTest {
     void detailWithNonNumericIdIs400() throws Exception {
         mockMvc.perform(get("/api/admin/tickets/abc"))
                 .andExpect(status().isBadRequest());
+    }
+
+    // --- PATCH /api/admin/tickets/{id}/status ---
+
+    private ResultActions changeStatus(Long id, String json) throws Exception {
+        return mockMvc.perform(patch("/api/admin/tickets/{id}/status", id)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(json));
+    }
+
+    @Test
+    void allowedStatusChangeReturnsUpdatedTicket() throws Exception {
+        SupportTicket ticket = saveTicket("CW-20261203-0001", "Rahul Sharma");
+
+        changeStatus(ticket.getId(), "{\"status\": \"IN_PROGRESS\"}")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("IN_PROGRESS"))
+                .andExpect(jsonPath("$.allowedNextStatuses", contains("RESOLVED")));
+
+        assertEquals(TicketStatus.IN_PROGRESS, tickets.findById(ticket.getId()).orElseThrow().getStatus());
+    }
+
+    @Test
+    void statusChangeThatSkipsAStepIs409AndChangesNothing() throws Exception {
+        SupportTicket ticket = saveTicket("CW-20261203-0001", "Rahul Sharma");
+
+        changeStatus(ticket.getId(), "{\"status\": \"RESOLVED\"}")
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.title").value("Invalid status change"))
+                .andExpect(jsonPath("$.detail").value("Cannot change status from OPEN to RESOLVED"));
+
+        assertEquals(TicketStatus.OPEN, tickets.findById(ticket.getId()).orElseThrow().getStatus());
+    }
+
+    @Test
+    void closedTicketCannotBeReopened() throws Exception {
+        SupportTicket ticket = saveTicket("CW-20261203-0001", "Rahul Sharma", TicketStatus.CLOSED, Priority.LOW);
+
+        changeStatus(ticket.getId(), "{\"status\": \"OPEN\"}")
+                .andExpect(status().isConflict());
+    }
+
+    @Test
+    void statusChangeWithoutStatusIs400() throws Exception {
+        SupportTicket ticket = saveTicket("CW-20261203-0001", "Rahul Sharma");
+
+        changeStatus(ticket.getId(), "{}")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors.status").exists());
+    }
+
+    @Test
+    void statusChangeToUnknownValueIs400WithAllowedValues() throws Exception {
+        SupportTicket ticket = saveTicket("CW-20261203-0001", "Rahul Sharma");
+
+        changeStatus(ticket.getId(), "{\"status\": \"DONE\"}")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.detail").value(containsString("IN_PROGRESS")));
+    }
+
+    @Test
+    void statusChangeOfUnknownTicketIs404() throws Exception {
+        changeStatus(999L, "{\"status\": \"IN_PROGRESS\"}")
+                .andExpect(status().isNotFound());
     }
 }
