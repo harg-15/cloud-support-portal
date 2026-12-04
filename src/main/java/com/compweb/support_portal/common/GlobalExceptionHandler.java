@@ -66,7 +66,16 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         return body;
     }
 
-    // 4. Anything unexpected: log the full error, but never show internals to the client
+    // 4. Our own API errors (not found, invalid status change, bad request).
+    //    The exception already carries its status, title and message, so we just copy them.
+    @ExceptionHandler(ApiException.class)
+    public ProblemDetail handleApi(ApiException ex) {
+        ProblemDetail body = ProblemDetail.forStatusAndDetail(ex.getStatus(), ex.getMessage());
+        body.setTitle(ex.getTitle());
+        return body;
+    }
+
+    // 5. Anything unexpected: log the full error, but never show internals to the client
     @ExceptionHandler(Exception.class)
     public ProblemDetail handleUnexpected(Exception ex) {
         log.error("Unexpected error", ex);
