@@ -1,6 +1,10 @@
 package com.compweb.support_portal.admin;
 
+import com.compweb.support_portal.admin.dto.AttachmentFile;
 import com.compweb.support_portal.admin.dto.DashboardSummaryResponse;
+import com.compweb.support_portal.attachment.AttachmentStorage;
+import com.compweb.support_portal.attachment.TicketAttachment;
+import com.compweb.support_portal.attachment.TicketAttachmentRepository;
 import com.compweb.support_portal.admin.dto.TicketDetailResponse;
 import com.compweb.support_portal.admin.dto.TicketSummaryResponse;
 import com.compweb.support_portal.common.PageResponse;
@@ -9,6 +13,9 @@ import com.compweb.support_portal.common.ApiException;
 import com.compweb.support_portal.ticket.SupportTicket;
 import com.compweb.support_portal.ticket.SupportTicketRepository;
 import com.compweb.support_portal.ticket.TicketStatus;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.core.io.Resource;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.domain.Specification;
@@ -29,10 +36,17 @@ import static com.compweb.support_portal.ticket.TicketSpecifications.notDeleted;
 @Transactional(readOnly = true)
 public class AdminTicketService {
 
-    private final SupportTicketRepository tickets;
+    private static final Logger log = LoggerFactory.getLogger(AdminTicketService.class);
 
-    public AdminTicketService(SupportTicketRepository tickets) {
+    private final SupportTicketRepository tickets;
+    private final TicketAttachmentRepository attachments;
+    private final AttachmentStorage storage;
+
+    public AdminTicketService(SupportTicketRepository tickets, TicketAttachmentRepository attachments,
+                              AttachmentStorage storage) {
         this.tickets = tickets;
+        this.attachments = attachments;
+        this.storage = storage;
     }
 
     public DashboardSummaryResponse getDashboardSummary() {
@@ -79,6 +93,18 @@ public class AdminTicketService {
         // Flushing now runs the UPDATE early, which also fills in the new updatedAt for the response.
         tickets.flush();
         return AdminTicketMapper.toDetail(ticket);
+    }
+
+    /** The file behind one attachment of a ticket. 404 if either doesn't exist or they don't belong together. */
+    public AttachmentFile getAttachment(Long ticketId, Long attachmentId) {
+        TicketAttachment attachment = attachments.findByIdAndTicketIdAndTicketDeletedAtIsNull(attachmentId, ticketId)
+                .orElseThrow(() -> ApiException.notFound("Attachment %d not found".formatted(attachmentId)));
+        Resource content = storage.load(attachment.getStoredFileName()).orElseThrow(() -> {
+            // The database row exists but the file is gone: worth a warning, the client just sees a 404
+            log.warn("Attachment {} of ticket {} is missing on disk", attachmentId, ticketId);
+            return ApiException.notFound("Attachment %d not found".formatted(attachmentId));
+        });
+        return new AttachmentFile(content, attachment.getContentType(), attachment.getOriginalFileName());
     }
 
     /** Soft-deleted tickets count as missing, so they answer 404 like any unknown id. */

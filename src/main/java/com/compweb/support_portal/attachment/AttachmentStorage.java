@@ -1,5 +1,7 @@
 package com.compweb.support_portal.attachment;
 
+import org.springframework.core.io.PathResource;
+import org.springframework.core.io.Resource;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
@@ -13,6 +15,7 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 @Service
@@ -65,6 +68,18 @@ public class AttachmentStorage {
             throw new UncheckedIOException("Could not store attachment", e);
         }
         return storedName;
+    }
+
+    /**
+     * Opens a stored file for reading, or returns empty if it isn't on disk any more.
+     * The stored name comes from our database, but the path is still checked to stay inside the storage folder.
+     */
+    public Optional<Resource> load(String storedName) {
+        Path file = root.resolve(storedName).normalize();
+        if (!file.startsWith(root) || !Files.isRegularFile(file)) {
+            return Optional.empty();
+        }
+        return Optional.of(new PathResource(file));
     }
 
     public void deleteQuietly(String storedName) {

@@ -1,5 +1,6 @@
 package com.compweb.support_portal.admin;
 
+import com.compweb.support_portal.admin.dto.AttachmentFile;
 import com.compweb.support_portal.admin.dto.ChangeStatusRequest;
 import com.compweb.support_portal.admin.dto.DashboardSummaryResponse;
 import com.compweb.support_portal.admin.dto.TicketDetailResponse;
@@ -8,9 +9,15 @@ import com.compweb.support_portal.common.PageResponse;
 import com.compweb.support_portal.ticket.Priority;
 import com.compweb.support_portal.ticket.TicketStatus;
 import jakarta.validation.Valid;
+import org.springframework.core.io.Resource;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.web.PageableDefault;
+import org.springframework.http.CacheControl;
+import org.springframework.http.ContentDisposition;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -18,6 +25,8 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+
+import java.nio.charset.StandardCharsets;
 
 /**
  * The support team's API. Only translates HTTP to service calls; the rules live in AdminTicketService.
@@ -59,5 +68,24 @@ public class AdminTicketController {
     @PatchMapping("/tickets/{id}/status")
     public TicketDetailResponse changeStatus(@PathVariable Long id, @Valid @RequestBody ChangeStatusRequest request) {
         return service.changeStatus(id, request.status());
+    }
+
+    /**
+     * The image bytes of one attachment. The admin app fetches it with the Bearer token and shows it
+     * from a blob URL, because a plain <img src> can't send the token.
+     */
+    @GetMapping("/tickets/{id}/attachments/{attachmentId}")
+    public ResponseEntity<Resource> getAttachment(@PathVariable Long id, @PathVariable Long attachmentId) {
+        AttachmentFile file = service.getAttachment(id, attachmentId);
+        return ResponseEntity.ok()
+                // The type was checked from the file's first bytes at upload, so it's safe to send as is
+                .contentType(MediaType.parseMediaType(file.contentType()))
+                // inline: show in the browser; the customer's file name (UTF-8 safe) is used for downloads
+                .header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.inline()
+                        .filename(file.originalFileName(), StandardCharsets.UTF_8).build().toString())
+                // Customer screenshots are private: don't keep them in shared or browser caches
+                .cacheControl(CacheControl.noStore())
+                .header("X-Content-Type-Options", "nosniff")
+                .body(file.content());
     }
 }
