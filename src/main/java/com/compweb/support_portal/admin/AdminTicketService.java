@@ -2,12 +2,24 @@ package com.compweb.support_portal.admin;
 
 import com.compweb.support_portal.admin.dto.DashboardSummaryResponse;
 import com.compweb.support_portal.admin.dto.TicketDetailResponse;
+import com.compweb.support_portal.admin.dto.TicketSummaryResponse;
+import com.compweb.support_portal.common.PageResponse;
+import com.compweb.support_portal.ticket.Priority;
 import com.compweb.support_portal.common.ApiException;
 import com.compweb.support_portal.ticket.SupportTicket;
 import com.compweb.support_portal.ticket.SupportTicketRepository;
 import com.compweb.support_portal.ticket.TicketStatus;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.StringUtils;
+
+import static com.compweb.support_portal.ticket.TicketSpecifications.hasPriority;
+import static com.compweb.support_portal.ticket.TicketSpecifications.hasStatus;
+import static com.compweb.support_portal.ticket.TicketSpecifications.matchesSearch;
+import static com.compweb.support_portal.ticket.TicketSpecifications.notDeleted;
 
 /**
  * What the support team can do with tickets.
@@ -25,6 +37,24 @@ public class AdminTicketService {
 
     public DashboardSummaryResponse getDashboardSummary() {
         return DashboardSummaryResponse.from(tickets.countByStatus());
+    }
+
+    /** One page of tickets. Every filter is optional; blank ones are ignored. */
+    public PageResponse<TicketSummaryResponse> listTickets(
+            String search, TicketStatus status, Priority priority, Pageable pageable) {
+        Specification<SupportTicket> filter = notDeleted();
+        if (StringUtils.hasText(search)) {
+            filter = filter.and(matchesSearch(search));
+        }
+        if (status != null) {
+            filter = filter.and(hasStatus(status));
+        }
+        if (priority != null) {
+            filter = filter.and(hasPriority(priority));
+        }
+        Pageable checked = PageRequest.of(pageable.getPageNumber(), pageable.getPageSize(),
+                TicketListSort.validate(pageable.getSort()));
+        return PageResponse.from(tickets.findAll(filter, checked).map(AdminTicketMapper::toSummary));
     }
 
     public TicketDetailResponse getTicket(Long id) {
