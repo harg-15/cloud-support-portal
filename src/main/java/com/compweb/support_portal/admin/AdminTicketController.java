@@ -1,6 +1,7 @@
 package com.compweb.support_portal.admin;
 
 import com.compweb.support_portal.admin.dto.ChangeStatusRequest;
+import com.compweb.support_portal.admin.dto.DashboardSummaryResponse;
 import com.compweb.support_portal.admin.dto.TicketDetailResponse;
 import jakarta.validation.Valid;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -21,6 +22,11 @@ public class AdminTicketController {
 
     public AdminTicketController(AdminTicketService service) {
         this.service = service;
+    }
+
+    @GetMapping("/dashboard/summary")
+    public DashboardSummaryResponse getDashboardSummary() {
+        return service.getDashboardSummary();
     }
 
     @GetMapping("/tickets/{id}")
