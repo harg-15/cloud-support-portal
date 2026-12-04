@@ -2,10 +2,12 @@ package com.compweb.support_portal.ticket;
 
 import com.compweb.support_portal.attachment.TicketAttachment;
 import jakarta.persistence.*;
+import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 import org.hibernate.annotations.CreationTimestamp;
+import org.hibernate.annotations.Formula;
 import org.hibernate.annotations.UpdateTimestamp;
 
 import java.time.Instant;
@@ -51,6 +53,13 @@ public class SupportTicket {
     private Instant updatedAt;
 
     private Instant deletedAt;
+
+    // Counted by the database as part of the ticket query, so a page of 20 tickets
+    // doesn't need 20 extra queries to load each ticket's attachments (the "N+1" problem).
+    // Read-only: no setter, and Hibernate never writes it back.
+    @Formula("(SELECT COUNT(*) FROM ticket_attachment a WHERE a.ticket_id = id)")
+    @Setter(AccessLevel.NONE)
+    private int attachmentCount;
 
     @OneToMany(mappedBy = "ticket", cascade = CascadeType.ALL, orphanRemoval = true)
     @OrderBy("id")                   // show files in the order the customer uploaded them

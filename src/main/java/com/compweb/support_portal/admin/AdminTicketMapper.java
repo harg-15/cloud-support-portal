@@ -2,6 +2,7 @@ package com.compweb.support_portal.admin;
 
 import com.compweb.support_portal.admin.dto.AttachmentResponse;
 import com.compweb.support_portal.admin.dto.TicketDetailResponse;
+import com.compweb.support_portal.admin.dto.TicketSummaryResponse;
 import com.compweb.support_portal.attachment.TicketAttachment;
 import com.compweb.support_portal.ticket.SupportTicket;
 
@@ -24,6 +25,13 @@ final class AdminTicketMapper {
                 ticket.getStatus(), ticket.getStatus().allowedNext(),
                 ticket.getAttachments().stream().map(AdminTicketMapper::toAttachment).toList(),
                 ticket.getCreatedAt(), ticket.getUpdatedAt());
+    }
+
+    static TicketSummaryResponse toSummary(SupportTicket ticket) {
+        return new TicketSummaryResponse(
+                ticket.getId(), ticket.getTicketNo(), ticket.getCustomerName(), ticket.getEmail(),
+                ticket.getSubject(), ticket.getPriority(), ticket.getComplaintType(), ticket.getStatus(),
+                ticket.getAttachmentCount(), ticket.getCreatedAt());
     }
 
     static AttachmentResponse toAttachment(TicketAttachment attachment) {

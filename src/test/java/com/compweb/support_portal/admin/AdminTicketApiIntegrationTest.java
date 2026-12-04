@@ -211,4 +211,135 @@ class AdminTicketApiIntegrationTest {
                 .andExpect(jsonPath("$.total").value(0))
                 .andExpect(jsonPath("$.open").value(0));
     }
+
+    // --- GET /api/admin/tickets ---
+
+    /** Sets created_at directly: Hibernate fills it on insert, so tests can't choose it otherwise. */
+    private void setCreatedAt(SupportTicket ticket, String instant) {
+        jdbc.update("UPDATE support_ticket SET created_at = ?::timestamptz WHERE id = ?", instant, ticket.getId());
+    }
+
+    @Test
+    void listShowsNewestFirstWithPageMetadata() throws Exception {
+        SupportTicket older = saveTicket("CW-20261201-0001", "Rahul Sharma");
+        SupportTicket newer = saveTicket("CW-20261203-0001", "Priya Nair");
+        setCreatedAt(older, "2026-12-01T09:00:00Z");
+        setCreatedAt(newer, "2026-12-03T09:00:00Z");
+
+        mockMvc.perform(get("/api/admin/tickets"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[*].ticketNo", contains("CW-20261203-0001", "CW-20261201-0001")))
+                .andExpect(jsonPath("$.content[0].customerName").value("Priya Nair"))
+                .andExpect(jsonPath("$.content[0].attachmentCount").value(0))
+                .andExpect(jsonPath("$.content[0].message").doesNotExist())
+                .andExpect(jsonPath("$.page.size").value(20))
+                .andExpect(jsonPath("$.page.number").value(0))
+                .andExpect(jsonPath("$.page.totalElements").value(2))
+                .andExpect(jsonPath("$.page.totalPages").value(1));
+    }
+
+    @Test
+    void listCountsAttachmentsPerTicket() throws Exception {
+        SupportTicket ticket = saveTicket("CW-20261203-0001", "Rahul Sharma");
+        for (int i = 1; i <= 2; i++) {
+            TicketAttachment file = new TicketAttachment();
+            file.setOriginalFileName("shot" + i + ".png");
+            file.setStoredFileName("stored-shot" + i + ".png");
+            file.setContentType("image/png");
+            file.setSizeBytes(1000);
+            ticket.addAttachment(file);
+        }
+        tickets.save(ticket);
+        saveTicket("CW-20261203-0002", "Priya Nair");
+
+        mockMvc.perform(get("/api/admin/tickets").param("sort", "ticketNo,asc"))
+                .andExpect(jsonPath("$.content[0].attachmentCount").value(2))
+                .andExpect(jsonPath("$.content[1].attachmentCount").value(0));
+    }
+
+    @Test
+    void listFiltersByStatusAndPriority() throws Exception {
+        saveTicket("CW-20261203-0001", "Rahul Sharma", TicketStatus.OPEN, Priority.HIGH);
+        saveTicket("CW-20261203-0002", "Priya Nair", TicketStatus.OPEN, Priority.LOW);
+        saveTicket("CW-20261203-0003", "Arjun Mehta", TicketStatus.IN_PROGRESS, Priority.HIGH);
+
+        mockMvc.perform(get("/api/admin/tickets").param("status", "OPEN"))
+                .andExpect(jsonPath("$.page.totalElements").value(2));
+
+        mockMvc.perform(get("/api/admin/tickets").param("status", "OPEN").param("priority", "HIGH"))
+                .andExpect(jsonPath("$.page.totalElements").value(1))
+                .andExpect(jsonPath("$.content[0].ticketNo").value("CW-20261203-0001"));
+    }
+
+    @Test
+    void searchMatchesNameEmailTicketNoAndSubjectIgnoringCase() throws Exception {
+        saveTicket("CW-20261203-0001", "Rahul Sharma");
+        saveTicket("CW-20261203-0002", "Priya Nair");
+
+        mockMvc.perform(get("/api/admin/tickets").param("search", "SHARMA"))
+                .andExpect(jsonPath("$.content[*].ticketNo", contains("CW-20261203-0001")));
+        mockMvc.perform(get("/api/admin/tickets").param("search", "priya.nair@"))
+                .andExpect(jsonPath("$.content[*].ticketNo", contains("CW-20261203-0002")));
+        mockMvc.perform(get("/api/admin/tickets").param("search", "cw-20261203-0002"))
+                .andExpect(jsonPath("$.content[*].ticketNo", contains("CW-20261203-0002")));
+        mockMvc.perform(get("/api/admin/tickets").param("search", "slow for rahul"))
+                .andExpect(jsonPath("$.content[*].ticketNo", contains("CW-20261203-0001")));
+    }
+
+    @Test
+    void searchTreatsPercentAsText() throws Exception {
+        saveTicket("CW-20261203-0001", "Rahul Sharma");
+
+        mockMvc.perform(get("/api/admin/tickets").param("search", "%"))
+                .andExpect(jsonPath("$.page.totalElements").value(0));
+    }
+
+    @Test
+    void listSkipsSoftDeletedTickets() throws Exception {
+        saveTicket("CW-20261203-0001", "Rahul Sharma");
+        SupportTicket deleted = saveTicket("CW-20261203-0002", "Priya Nair");
+        deleted.setDeletedAt(Instant.now());
+        tickets.save(deleted);
+
+        mockMvc.perform(get("/api/admin/tickets"))
+                .andExpect(jsonPath("$.page.totalElements").value(1))
+                .andExpect(jsonPath("$.content[0].ticketNo").value("CW-20261203-0001"));
+    }
+
+    @Test
+    void listPagesAndSorts() throws Exception {
+        for (int i = 1; i <= 5; i++) {
+            saveTicket("CW-20261203-000" + i, "Customer " + i);
+        }
+
+        mockMvc.perform(get("/api/admin/tickets")
+                        .param("page", "1").param("size", "2").param("sort", "ticketNo,asc"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[*].ticketNo", contains("CW-20261203-0003", "CW-20261203-0004")))
+                .andExpect(jsonPath("$.page.size").value(2))
+                .andExpect(jsonPath("$.page.number").value(1))
+                .andExpect(jsonPath("$.page.totalElements").value(5))
+                .andExpect(jsonPath("$.page.totalPages").value(3));
+    }
+
+    @Test
+    void pageSizeIsCappedAt100() throws Exception {
+        mockMvc.perform(get("/api/admin/tickets").param("size", "5000"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.page.size").value(100));
+    }
+
+    @Test
+    void sortingOnAFieldOutsideTheWhitelistIs400() throws Exception {
+        mockMvc.perform(get("/api/admin/tickets").param("sort", "message,asc"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.title").value("Bad request"))
+                .andExpect(jsonPath("$.detail").value(containsString("Cannot sort by 'message'")));
+    }
+
+    @Test
+    void unknownStatusFilterIs400() throws Exception {
+        mockMvc.perform(get("/api/admin/tickets").param("status", "DONE"))
+                .andExpect(status().isBadRequest());
+    }
 }

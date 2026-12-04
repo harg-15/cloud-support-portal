@@ -2,12 +2,16 @@ package com.compweb.support_portal.ticket;
 
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.Query;
 
 import java.util.List;
 import java.util.Optional;
 
-public interface SupportTicketRepository extends JpaRepository<SupportTicket, Long> {
+// JpaSpecificationExecutor adds findAll(Specification, Pageable): the admin list builds its
+// WHERE clause from whichever filters were sent (see TicketSpecifications)
+public interface SupportTicketRepository extends JpaRepository<SupportTicket, Long>,
+        JpaSpecificationExecutor<SupportTicket> {
 
     /**
      * Finds a ticket that hasn't been soft-deleted.
