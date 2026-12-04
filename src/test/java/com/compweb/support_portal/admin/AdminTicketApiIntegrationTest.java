@@ -182,4 +182,33 @@ class AdminTicketApiIntegrationTest {
         changeStatus(999L, "{\"status\": \"IN_PROGRESS\"}")
                 .andExpect(status().isNotFound());
     }
+
+    // --- GET /api/admin/dashboard/summary ---
+
+    @Test
+    void dashboardCountsTicketsPerStatusAndSkipsDeletedOnes() throws Exception {
+        saveTicket("CW-20261203-0001", "Rahul Sharma", TicketStatus.OPEN, Priority.LOW);
+        saveTicket("CW-20261203-0002", "Priya Nair", TicketStatus.OPEN, Priority.HIGH);
+        saveTicket("CW-20261203-0003", "Arjun Mehta", TicketStatus.IN_PROGRESS, Priority.MEDIUM);
+        saveTicket("CW-20261203-0004", "Sneha Iyer", TicketStatus.CLOSED, Priority.LOW);
+        SupportTicket deleted = saveTicket("CW-20261203-0005", "Vikram Rao", TicketStatus.OPEN, Priority.LOW);
+        deleted.setDeletedAt(Instant.now());
+        tickets.save(deleted);
+
+        mockMvc.perform(get("/api/admin/dashboard/summary"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.total").value(4))
+                .andExpect(jsonPath("$.open").value(2))
+                .andExpect(jsonPath("$.inProgress").value(1))
+                .andExpect(jsonPath("$.resolved").value(0))
+                .andExpect(jsonPath("$.closed").value(1));
+    }
+
+    @Test
+    void dashboardWithNoTicketsIsAllZeros() throws Exception {
+        mockMvc.perform(get("/api/admin/dashboard/summary"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.total").value(0))
+                .andExpect(jsonPath("$.open").value(0));
+    }
 }

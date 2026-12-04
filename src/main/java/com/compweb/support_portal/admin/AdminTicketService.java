@@ -1,5 +1,6 @@
 package com.compweb.support_portal.admin;
 
+import com.compweb.support_portal.admin.dto.DashboardSummaryResponse;
 import com.compweb.support_portal.admin.dto.TicketDetailResponse;
 import com.compweb.support_portal.common.ApiException;
 import com.compweb.support_portal.ticket.SupportTicket;
@@ -20,6 +21,10 @@ public class AdminTicketService {
 
     public AdminTicketService(SupportTicketRepository tickets) {
         this.tickets = tickets;
+    }
+
+    public DashboardSummaryResponse getDashboardSummary() {
+        return DashboardSummaryResponse.from(tickets.countByStatus());
     }
 
     public TicketDetailResponse getTicket(Long id) {
