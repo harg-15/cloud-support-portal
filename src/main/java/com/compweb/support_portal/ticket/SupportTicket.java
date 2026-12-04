@@ -53,6 +53,7 @@ public class SupportTicket {
     private Instant deletedAt;
 
     @OneToMany(mappedBy = "ticket", cascade = CascadeType.ALL, orphanRemoval = true)
+    @OrderBy("id")                   // show files in the order the customer uploaded them
     private List<TicketAttachment> attachments = new ArrayList<>();
 
     public void addAttachment(TicketAttachment attachment) {
