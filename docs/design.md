@@ -121,12 +121,14 @@ public internet.
 | Field | Type | Required | Notes |
 |---|---|---|---|
 | id | BIGINT | yes | primary key |
-| name | VARCHAR(100) | yes | |
-| email | VARCHAR(255) | yes | unique, used to log in |
+| username | VARCHAR(50) | yes | unique, used to log in |
 | password_hash | VARCHAR(100) | yes | BCrypt hash |
 | role | VARCHAR(20) | yes | ADMIN |
-| active | BOOLEAN | yes | inactive users cannot log in |
 | created_at | TIMESTAMPTZ | yes | |
+
+The first admin is created at startup from `ADMIN_USERNAME` and `ADMIN_PASSWORD`
+if no user with that name exists. No password or hash is stored in code or in a
+migration. An existing user is never changed by a restart.
 
 ### 4.5 Relationships
 - A ticket has 0–5 attachments. Each attachment belongs to one ticket.
@@ -212,7 +214,9 @@ customer should not wait for it, and a mail failure must never lose a ticket.
 | File is not PNG or JPG | 400 "Only PNG and JPG images are allowed"; nothing saved |
 | Invalid status change | 409 Conflict |
 | Ticket not found | 404 |
-| Not logged in / token expired | 401 |
+| Wrong username or password | 401 "Invalid username or password" (same message for both, so usernames can't be guessed) |
+| No token, invalid token or token expired | 401, with a `WWW-Authenticate: Bearer` header |
+| Logged in but not allowed | 403 |
 | Database unavailable | 500 "Please try again later"; error logged |
 | File storage fails | whole request rolled back; no ticket without its files |
 | Mail server unavailable | ticket still saved; failure logged and retried |
@@ -233,7 +237,20 @@ customer should not wait for it, and a mail failure must never lose a ticket.
 | GET | /api/admin/tickets/{id}/comments | Admin | List notes and replies |
 | POST | /api/admin/tickets/{id}/comments | Admin | Add a note or reply |
 
-Interactive API documentation is available through Swagger UI.
+Interactive API documentation is available through Swagger UI. Use the
+Authorize button with a token from `/api/auth/login` to call admin endpoints.
+
+### 7.1 Login
+```
+POST /api/auth/login
+{ "username": "admin", "password": "..." }
+
+200 OK
+{ "token": "eyJhbGciOi...", "expiresAt": "2026-12-05T18:00:00Z" }
+```
+Admin requests then send `Authorization: Bearer <token>`. Errors, including
+401 and 403 from security, use the same Problem Details format as the rest of
+the API.
 
 ## 8. Validation rules
 | Field | Rule |
@@ -255,11 +272,19 @@ API, because the API can be called directly.
 ## 9. Security
 - The Admin App and `/api/admin/**` are reachable only from the company network.
 - Every `/api/admin/**` request also requires a valid JWT (defense in depth).
+- Tokens are signed with HS256 using `JWT_SECRET` (at least 32 characters; the
+  API refuses to start without it) and expire after `JWT_EXPIRY` (default 8 hours).
+  Each request checks the signature, the expiry, and that the user in the token
+  still exists, so deleting an admin locks them out immediately.
+- The API is stateless: no server sessions or cookies, so CSRF protection is
+  not needed and is turned off.
+- Public without a token: `POST /api/tickets`, `POST /api/auth/login`, Swagger UI.
+  Everything else requires a login.
 - Admin passwords are stored only as BCrypt hashes.
 - The public endpoint validates every field and file and limits upload size.
 - Uploaded files are renamed and never served from a public folder.
-- Secrets (database, SMTP) come from environment variables and are never
-  committed to Git.
+- Secrets (database, SMTP, JWT, first admin password) come from environment
+  variables and are never committed to Git.
 
 ## 10. Configuration
 | Setting | Development | Production |
@@ -269,6 +294,9 @@ API, because the API can be called directly.
 | Max files per ticket | 5 | 5 |
 | Max total attachment size | 10 MB | 10 MB |
 | Database credentials | `.env` file | server environment variables |
+| JWT secret (`JWT_SECRET`) | `.env` file | server environment variable |
+| Login lifetime (`JWT_EXPIRY`) | 8h | 8h |
+| First admin (`ADMIN_USERNAME`, `ADMIN_PASSWORD`) | `.env` file | server environment variables |
 
 All limits are configurable without code changes.
 
