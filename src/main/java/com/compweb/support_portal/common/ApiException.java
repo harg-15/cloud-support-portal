@@ -32,6 +32,11 @@ public class ApiException extends RuntimeException {
         return new ApiException(HttpStatus.BAD_REQUEST, "Bad request", detail);
     }
 
+    /** 401: who the client is couldn't be confirmed (wrong login, missing or bad token). */
+    public static ApiException unauthorized(String detail) {
+        return new ApiException(HttpStatus.UNAUTHORIZED, "Unauthorized", detail);
+    }
+
     public HttpStatus getStatus() {
         return status;
     }

@@ -5,9 +5,11 @@ import com.compweb.support_portal.admin.dto.ChangeStatusRequest;
 import com.compweb.support_portal.admin.dto.DashboardSummaryResponse;
 import com.compweb.support_portal.admin.dto.TicketDetailResponse;
 import com.compweb.support_portal.admin.dto.TicketSummaryResponse;
+import com.compweb.support_portal.common.OpenApiConfig;
 import com.compweb.support_portal.common.PageResponse;
 import com.compweb.support_portal.ticket.Priority;
 import com.compweb.support_portal.ticket.TicketStatus;
+import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import jakarta.validation.Valid;
 import org.springframework.core.io.Resource;
 import org.springframework.data.domain.Pageable;
@@ -33,6 +35,7 @@ import java.nio.charset.StandardCharsets;
  */
 @RestController
 @RequestMapping("/api/admin")
+@SecurityRequirement(name = OpenApiConfig.BEARER_AUTH)
 public class AdminTicketController {
 
     private final AdminTicketService service;
