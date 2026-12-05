@@ -2,6 +2,7 @@ package com.compweb.support_portal.admin;
 
 import com.compweb.support_portal.TestcontainersConfiguration;
 import com.compweb.support_portal.attachment.TicketAttachment;
+import com.compweb.support_portal.auth.AdminLogin;
 import com.compweb.support_portal.ticket.ComplaintType;
 import com.compweb.support_portal.ticket.Priority;
 import com.compweb.support_portal.ticket.SupportTicket;
@@ -17,6 +18,7 @@ import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -25,6 +27,7 @@ import java.time.Instant;
 import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.hamcrest.Matchers.containsString;
+import static com.compweb.support_portal.auth.AdminLogin.bearer;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
@@ -47,10 +50,18 @@ class AdminTicketApiIntegrationTest {
     @Autowired
     private JdbcTemplate jdbc;
 
+    private String token;
+
     // Other test classes share this database, so start every test from empty tables
     @BeforeEach
-    void emptyTables() {
+    void emptyTablesAndLogIn() throws Exception {
         jdbc.execute("TRUNCATE ticket_attachment, support_ticket RESTART IDENTITY");
+        token = AdminLogin.token(mockMvc);
+    }
+
+    /** Every admin request goes out with the logged-in admin's token. */
+    private ResultActions perform(MockHttpServletRequestBuilder request) throws Exception {
+        return mockMvc.perform(request.with(bearer(token)));
     }
 
     private SupportTicket saveTicket(String ticketNo, String customerName, TicketStatus status, Priority priority) {
@@ -87,7 +98,7 @@ class AdminTicketApiIntegrationTest {
         ticket.addAttachment(file);
         tickets.save(ticket);
 
-        mockMvc.perform(get("/api/admin/tickets/{id}", ticket.getId()))
+        perform(get("/api/admin/tickets/{id}", ticket.getId()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.ticketNo").value("CW-20261203-0001"))
                 .andExpect(jsonPath("$.customerName").value("Rahul Sharma"))
@@ -101,7 +112,7 @@ class AdminTicketApiIntegrationTest {
 
     @Test
     void detailOfUnknownTicketIs404() throws Exception {
-        mockMvc.perform(get("/api/admin/tickets/{id}", 999))
+        perform(get("/api/admin/tickets/{id}", 999))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.title").value("Not found"))
                 .andExpect(jsonPath("$.detail").value("Ticket 999 not found"));
@@ -113,20 +124,20 @@ class AdminTicketApiIntegrationTest {
         ticket.setDeletedAt(Instant.now());
         tickets.save(ticket);
 
-        mockMvc.perform(get("/api/admin/tickets/{id}", ticket.getId()))
+        perform(get("/api/admin/tickets/{id}", ticket.getId()))
                 .andExpect(status().isNotFound());
     }
 
     @Test
     void detailWithNonNumericIdIs400() throws Exception {
-        mockMvc.perform(get("/api/admin/tickets/abc"))
+        perform(get("/api/admin/tickets/abc"))
                 .andExpect(status().isBadRequest());
     }
 
     // --- PATCH /api/admin/tickets/{id}/status ---
 
     private ResultActions changeStatus(Long id, String json) throws Exception {
-        return mockMvc.perform(patch("/api/admin/tickets/{id}/status", id)
+        return perform(patch("/api/admin/tickets/{id}/status", id)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(json));
     }
@@ -199,7 +210,7 @@ class AdminTicketApiIntegrationTest {
         deleted.setDeletedAt(Instant.now());
         tickets.save(deleted);
 
-        mockMvc.perform(get("/api/admin/dashboard/summary"))
+        perform(get("/api/admin/dashboard/summary"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.total").value(4))
                 .andExpect(jsonPath("$.open").value(2))
@@ -210,7 +221,7 @@ class AdminTicketApiIntegrationTest {
 
     @Test
     void dashboardWithNoTicketsIsAllZeros() throws Exception {
-        mockMvc.perform(get("/api/admin/dashboard/summary"))
+        perform(get("/api/admin/dashboard/summary"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.total").value(0))
                 .andExpect(jsonPath("$.open").value(0));
@@ -230,7 +241,7 @@ class AdminTicketApiIntegrationTest {
         setCreatedAt(older, "2026-12-01T09:00:00Z");
         setCreatedAt(newer, "2026-12-03T09:00:00Z");
 
-        mockMvc.perform(get("/api/admin/tickets"))
+        perform(get("/api/admin/tickets"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.content[*].ticketNo", contains("CW-20261203-0001", "CW-20261201-0001")))
                 .andExpect(jsonPath("$.content[0].customerName").value("Priya Nair"))
@@ -256,7 +267,7 @@ class AdminTicketApiIntegrationTest {
         tickets.save(ticket);
         saveTicket("CW-20261203-0002", "Priya Nair");
 
-        mockMvc.perform(get("/api/admin/tickets").param("sort", "ticketNo,asc"))
+        perform(get("/api/admin/tickets").param("sort", "ticketNo,asc"))
                 .andExpect(jsonPath("$.content[0].attachmentCount").value(2))
                 .andExpect(jsonPath("$.content[1].attachmentCount").value(0));
     }
@@ -267,10 +278,10 @@ class AdminTicketApiIntegrationTest {
         saveTicket("CW-20261203-0002", "Priya Nair", TicketStatus.OPEN, Priority.LOW);
         saveTicket("CW-20261203-0003", "Arjun Mehta", TicketStatus.IN_PROGRESS, Priority.HIGH);
 
-        mockMvc.perform(get("/api/admin/tickets").param("status", "OPEN"))
+        perform(get("/api/admin/tickets").param("status", "OPEN"))
                 .andExpect(jsonPath("$.page.totalElements").value(2));
 
-        mockMvc.perform(get("/api/admin/tickets").param("status", "OPEN").param("priority", "HIGH"))
+        perform(get("/api/admin/tickets").param("status", "OPEN").param("priority", "HIGH"))
                 .andExpect(jsonPath("$.page.totalElements").value(1))
                 .andExpect(jsonPath("$.content[0].ticketNo").value("CW-20261203-0001"));
     }
@@ -280,13 +291,13 @@ class AdminTicketApiIntegrationTest {
         saveTicket("CW-20261203-0001", "Rahul Sharma");
         saveTicket("CW-20261203-0002", "Priya Nair");
 
-        mockMvc.perform(get("/api/admin/tickets").param("search", "SHARMA"))
+        perform(get("/api/admin/tickets").param("search", "SHARMA"))
                 .andExpect(jsonPath("$.content[*].ticketNo", contains("CW-20261203-0001")));
-        mockMvc.perform(get("/api/admin/tickets").param("search", "priya.nair@"))
+        perform(get("/api/admin/tickets").param("search", "priya.nair@"))
                 .andExpect(jsonPath("$.content[*].ticketNo", contains("CW-20261203-0002")));
-        mockMvc.perform(get("/api/admin/tickets").param("search", "cw-20261203-0002"))
+        perform(get("/api/admin/tickets").param("search", "cw-20261203-0002"))
                 .andExpect(jsonPath("$.content[*].ticketNo", contains("CW-20261203-0002")));
-        mockMvc.perform(get("/api/admin/tickets").param("search", "slow for rahul"))
+        perform(get("/api/admin/tickets").param("search", "slow for rahul"))
                 .andExpect(jsonPath("$.content[*].ticketNo", contains("CW-20261203-0001")));
     }
 
@@ -294,7 +305,7 @@ class AdminTicketApiIntegrationTest {
     void searchTreatsPercentAsText() throws Exception {
         saveTicket("CW-20261203-0001", "Rahul Sharma");
 
-        mockMvc.perform(get("/api/admin/tickets").param("search", "%"))
+        perform(get("/api/admin/tickets").param("search", "%"))
                 .andExpect(jsonPath("$.page.totalElements").value(0));
     }
 
@@ -305,7 +316,7 @@ class AdminTicketApiIntegrationTest {
         deleted.setDeletedAt(Instant.now());
         tickets.save(deleted);
 
-        mockMvc.perform(get("/api/admin/tickets"))
+        perform(get("/api/admin/tickets"))
                 .andExpect(jsonPath("$.page.totalElements").value(1))
                 .andExpect(jsonPath("$.content[0].ticketNo").value("CW-20261203-0001"));
     }
@@ -316,7 +327,7 @@ class AdminTicketApiIntegrationTest {
             saveTicket("CW-20261203-000" + i, "Customer " + i);
         }
 
-        mockMvc.perform(get("/api/admin/tickets")
+        perform(get("/api/admin/tickets")
                         .param("page", "1").param("size", "2").param("sort", "ticketNo,asc"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.content[*].ticketNo", contains("CW-20261203-0003", "CW-20261203-0004")))
@@ -328,14 +339,14 @@ class AdminTicketApiIntegrationTest {
 
     @Test
     void pageSizeIsCappedAt100() throws Exception {
-        mockMvc.perform(get("/api/admin/tickets").param("size", "5000"))
+        perform(get("/api/admin/tickets").param("size", "5000"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.page.size").value(100));
     }
 
     @Test
     void sortingOnAFieldOutsideTheWhitelistIs400() throws Exception {
-        mockMvc.perform(get("/api/admin/tickets").param("sort", "message,asc"))
+        perform(get("/api/admin/tickets").param("sort", "message,asc"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.title").value("Bad request"))
                 .andExpect(jsonPath("$.detail").value(containsString("Cannot sort by 'message'")));
@@ -343,7 +354,7 @@ class AdminTicketApiIntegrationTest {
 
     @Test
     void unknownStatusFilterIs400() throws Exception {
-        mockMvc.perform(get("/api/admin/tickets").param("status", "DONE"))
+        perform(get("/api/admin/tickets").param("status", "DONE"))
                 .andExpect(status().isBadRequest());
     }
 
@@ -372,7 +383,7 @@ class AdminTicketApiIntegrationTest {
         SupportTicket ticket = saveTicketWithPng("CW-20261203-0001", "admin-test-1.png");
         Long attachmentId = ticket.getAttachments().getFirst().getId();
 
-        mockMvc.perform(get("/api/admin/tickets/{id}/attachments/{attachmentId}", ticket.getId(), attachmentId))
+        perform(get("/api/admin/tickets/{id}/attachments/{attachmentId}", ticket.getId(), attachmentId))
                 .andExpect(status().isOk())
                 .andExpect(content().contentType("image/png"))
                 .andExpect(content().bytes(PNG_BYTES))
@@ -388,7 +399,7 @@ class AdminTicketApiIntegrationTest {
         SupportTicket other = saveTicket("CW-20261203-0002", "Priya Nair");
         Long attachmentId = withFile.getAttachments().getFirst().getId();
 
-        mockMvc.perform(get("/api/admin/tickets/{id}/attachments/{attachmentId}", other.getId(), attachmentId))
+        perform(get("/api/admin/tickets/{id}/attachments/{attachmentId}", other.getId(), attachmentId))
                 .andExpect(status().isNotFound());
     }
 
@@ -396,7 +407,7 @@ class AdminTicketApiIntegrationTest {
     void unknownAttachmentIs404() throws Exception {
         SupportTicket ticket = saveTicket("CW-20261203-0001", "Rahul Sharma");
 
-        mockMvc.perform(get("/api/admin/tickets/{id}/attachments/{attachmentId}", ticket.getId(), 999))
+        perform(get("/api/admin/tickets/{id}/attachments/{attachmentId}", ticket.getId(), 999))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.detail").value("Attachment 999 not found"));
     }
@@ -407,7 +418,7 @@ class AdminTicketApiIntegrationTest {
         Files.delete(Path.of("target/test-uploads/admin-test-3.png"));
         Long attachmentId = ticket.getAttachments().getFirst().getId();
 
-        mockMvc.perform(get("/api/admin/tickets/{id}/attachments/{attachmentId}", ticket.getId(), attachmentId))
+        perform(get("/api/admin/tickets/{id}/attachments/{attachmentId}", ticket.getId(), attachmentId))
                 .andExpect(status().isNotFound());
     }
 }
