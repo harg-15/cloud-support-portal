@@ -27,51 +27,49 @@ class JwtServiceTest {
 
     private static AdminUser admin() {
         AdminUser user = new AdminUser();
-        user.setUsername("admin");
+        user.setEmail("admin@compwebsol.in");
         return user;
     }
 
     @Test
-    void tokenRoundTripsTheUsername() {
+    void tokenRoundTripsTheEmail() {
         JwtService jwt = serviceAt(NOW);
-        JwtService.IssuedToken issued = jwt.createToken(admin());
 
-        assertEquals(NOW.plus(Duration.ofHours(8)), issued.expiresAt());
-        assertEquals(Optional.of("admin"), jwt.readUsername(issued.token()));
+        assertEquals(Optional.of("admin@compwebsol.in"), jwt.readEmail(jwt.createToken(admin())));
     }
 
     @Test
     void expiredTokenIsRejected() {
-        String token = serviceAt(NOW).createToken(admin()).token();
+        String token = serviceAt(NOW).createToken(admin());
 
-        assertTrue(serviceAt(NOW.plus(Duration.ofHours(8)).plusSeconds(1)).readUsername(token).isEmpty());
+        assertTrue(serviceAt(NOW.plus(Duration.ofHours(8)).plusSeconds(1)).readEmail(token).isEmpty());
     }
 
     @Test
     void tokenSignedWithAnotherKeyIsRejected() {
         String forged = Jwts.builder()
-                .subject("admin")
+                .subject("admin@compwebsol.in")
                 .expiration(Date.from(NOW.plus(Duration.ofHours(1))))
                 .signWith(Keys.hmacShaKeyFor("some-other-secret-also-32-characters!!".getBytes(StandardCharsets.UTF_8)))
                 .compact();
 
-        assertTrue(serviceAt(NOW).readUsername(forged).isEmpty());
+        assertTrue(serviceAt(NOW).readEmail(forged).isEmpty());
     }
 
     @Test
     void unsignedTokenIsRejected() {
         String unsigned = Jwts.builder()
-                .subject("admin")
+                .subject("admin@compwebsol.in")
                 .expiration(Date.from(NOW.plus(Duration.ofHours(1))))
                 .compact();
 
-        assertTrue(serviceAt(NOW).readUsername(unsigned).isEmpty());
+        assertTrue(serviceAt(NOW).readEmail(unsigned).isEmpty());
     }
 
     @Test
     void garbageIsRejected() {
-        assertTrue(serviceAt(NOW).readUsername("not.a.token").isEmpty());
-        assertTrue(serviceAt(NOW).readUsername("").isEmpty());
+        assertTrue(serviceAt(NOW).readEmail("not.a.token").isEmpty());
+        assertTrue(serviceAt(NOW).readEmail("").isEmpty());
     }
 
     @Test

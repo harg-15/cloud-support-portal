@@ -121,13 +121,15 @@ public internet.
 | Field | Type | Required | Notes |
 |---|---|---|---|
 | id | BIGINT | yes | primary key |
-| username | VARCHAR(50) | yes | unique, used to log in |
+| name | VARCHAR(100) | yes | |
+| email | VARCHAR(255) | yes | unique, used to log in; stored in lower case |
 | password_hash | VARCHAR(100) | yes | BCrypt hash |
 | role | VARCHAR(20) | yes | ADMIN |
+| active | BOOLEAN | yes | inactive users cannot log in |
 | created_at | TIMESTAMPTZ | yes | |
 
-The first admin is created at startup from `ADMIN_USERNAME` and `ADMIN_PASSWORD`
-if no user with that name exists. No password or hash is stored in code or in a
+The first admin is created at startup from `ADMIN_NAME`, `ADMIN_EMAIL` and
+`ADMIN_PASSWORD` if no user with that email exists. No password or hash is stored in code or in a
 migration. An existing user is never changed by a restart.
 
 ### 4.5 Relationships
@@ -214,7 +216,7 @@ customer should not wait for it, and a mail failure must never lose a ticket.
 | File is not PNG or JPG | 400 "Only PNG and JPG images are allowed"; nothing saved |
 | Invalid status change | 409 Conflict |
 | Ticket not found | 404 |
-| Wrong username or password | 401 "Invalid username or password" (same message for both, so usernames can't be guessed) |
+| Wrong email, wrong password or inactive account | 401 "Invalid email or password" (one message for all, so it never reveals which emails exist) |
 | No token, invalid token or token expired | 401, with a `WWW-Authenticate: Bearer` header |
 | Logged in but not allowed | 403 |
 | Database unavailable | 500 "Please try again later"; error logged |
@@ -243,11 +245,18 @@ Authorize button with a token from `/api/auth/login` to call admin endpoints.
 ### 7.1 Login
 ```
 POST /api/auth/login
-{ "username": "admin", "password": "..." }
+{ "email": "admin@compwebsol.in", "password": "..." }
 
 200 OK
-{ "token": "eyJhbGciOi...", "expiresAt": "2026-12-05T18:00:00Z" }
+{
+  "accessToken": "eyJhbGciOi...",
+  "tokenType": "Bearer",
+  "expiresIn": 3600,
+  "admin": { "id": 1, "name": "Admin", "email": "admin@compwebsol.in" }
+}
 ```
+`expiresIn` is in seconds. This is the shape the Admin App was built against
+(`frontend/admin/src/auth/session.js`); the server follows it.
 Admin requests then send `Authorization: Bearer <token>`. Errors, including
 401 and 403 from security, use the same Problem Details format as the rest of
 the API.
@@ -273,9 +282,9 @@ API, because the API can be called directly.
 - The Admin App and `/api/admin/**` are reachable only from the company network.
 - Every `/api/admin/**` request also requires a valid JWT (defense in depth).
 - Tokens are signed with HS256 using `JWT_SECRET` (at least 32 characters; the
-  API refuses to start without it) and expire after `JWT_EXPIRY` (default 8 hours).
-  Each request checks the signature, the expiry, and that the user in the token
-  still exists, so deleting an admin locks them out immediately.
+  API refuses to start without it) and expire after `JWT_EXPIRY` (default 1 hour).
+  Each request checks the signature, the expiry, and that the admin in the token
+  still exists and is active, so deactivating an admin locks them out immediately.
 - The API is stateless: no server sessions or cookies, so CSRF protection is
   not needed and is turned off.
 - Public without a token: `POST /api/tickets`, `POST /api/auth/login`, Swagger UI.
@@ -295,8 +304,8 @@ API, because the API can be called directly.
 | Max total attachment size | 10 MB | 10 MB |
 | Database credentials | `.env` file | server environment variables |
 | JWT secret (`JWT_SECRET`) | `.env` file | server environment variable |
-| Login lifetime (`JWT_EXPIRY`) | 8h | 8h |
-| First admin (`ADMIN_USERNAME`, `ADMIN_PASSWORD`) | `.env` file | server environment variables |
+| Login lifetime (`JWT_EXPIRY`) | 1h | 1h |
+| First admin (`ADMIN_NAME`, `ADMIN_EMAIL`, `ADMIN_PASSWORD`) | `.env` file | server environment variables |
 
 All limits are configurable without code changes.
 

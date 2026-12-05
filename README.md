@@ -28,8 +28,9 @@ The Admin App starts in mock mode, so it also works without the backend. See [fr
 | POSTGRES_USER | Database user |
 | POSTGRES_PASSWORD | Database password |
 | JWT_SECRET | Signs admin login tokens; at least 32 characters (`openssl rand -base64 48`). The API won't start without it. |
-| JWT_EXPIRY | How long a login lasts, e.g. `8h` (default) |
-| ADMIN_USERNAME | First admin account, created on startup if missing |
+| JWT_EXPIRY | How long a login lasts, e.g. `1h` (default) |
+| ADMIN_NAME | First admin's display name |
+| ADMIN_EMAIL | First admin's login email; the account is created on startup if missing |
 | ADMIN_PASSWORD | Its password; stored only as a BCrypt hash |
 
 ## Architecture

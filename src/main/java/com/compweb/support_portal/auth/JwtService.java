@@ -35,27 +35,26 @@ public class JwtService {
         this.clock = clock;
     }
 
-    public record IssuedToken(String token, Instant expiresAt) {
+    public Duration getExpiry() {
+        return expiry;
     }
 
-    public IssuedToken createToken(AdminUser user) {
+    public String createToken(AdminUser user) {
         Instant now = clock.instant();
-        Instant expiresAt = now.plus(expiry);
-        String token = Jwts.builder()
-                .subject(user.getUsername())
+        return Jwts.builder()
+                .subject(user.getEmail())
                 .claim("role", user.getRole().name())
                 .issuedAt(Date.from(now))
-                .expiration(Date.from(expiresAt))
+                .expiration(Date.from(now.plus(expiry)))
                 .signWith(key, Jwts.SIG.HS256)
                 .compact();
-        return new IssuedToken(token, expiresAt);
     }
 
     /**
-     * The username inside a token, if the token was signed by us and hasn't expired.
+     * The email inside a token, if the token was signed by us and hasn't expired.
      * Any other token (tampered, expired, unsigned, garbage) gives empty.
      */
-    public Optional<String> readUsername(String token) {
+    public Optional<String> readEmail(String token) {
         try {
             Claims claims = Jwts.parser()
                     .verifyWith(key)

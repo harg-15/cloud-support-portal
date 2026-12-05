@@ -45,12 +45,14 @@ public class SecurityConfig {
 
     @Bean
     public UserDetailsService userDetailsService(AdminUserRepository users) {
-        return username -> users.findByUsername(username)
-                .map(user -> User.withUsername(user.getUsername())
+        // Spring calls it a username; for us it's the email
+        return email -> users.findByEmailIgnoreCase(email)
+                .map(user -> User.withUsername(user.getEmail())
                         .password(user.getPasswordHash())
                         .roles(user.getRole().name())
+                        .disabled(!user.isActive())
                         .build())
-                .orElseThrow(() -> new UsernameNotFoundException(username));
+                .orElseThrow(() -> new UsernameNotFoundException(email));
     }
 
     @Bean

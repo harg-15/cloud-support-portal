@@ -12,7 +12,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 /** Logs in as the test admin (see src/test/resources/config/application.properties). */
 public final class AdminLogin {
 
-    public static final String USERNAME = "admin";
+    public static final String EMAIL = "admin@compwebsol.in";
     public static final String PASSWORD = "test-password";
 
     private AdminLogin() {
@@ -21,10 +21,10 @@ public final class AdminLogin {
     public static String token(MockMvc mockMvc) throws Exception {
         String body = mockMvc.perform(post("/api/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"username\": \"%s\", \"password\": \"%s\"}".formatted(USERNAME, PASSWORD)))
+                        .content("{\"email\": \"%s\", \"password\": \"%s\"}".formatted(EMAIL, PASSWORD)))
                 .andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString();
-        return JsonPath.read(body, "$.token");
+        return JsonPath.read(body, "$.accessToken");
     }
 
     /** Adds the Authorization header to a MockMvc request. */
