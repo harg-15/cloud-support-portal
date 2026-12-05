@@ -19,7 +19,7 @@ import java.io.IOException;
 import java.util.Optional;
 
 /**
- * Reads "Authorization: Bearer <token>" and, if the token is valid and its user still exists,
+ * Reads "Authorization: Bearer <token>" and, if the token is valid and its user is still active,
  * marks the request as logged in. It never rejects a request itself: SecurityConfig decides
  * which paths need a login, and SecurityErrorHandler writes the 401.
  */
@@ -47,7 +47,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         String header = request.getHeader(HttpHeaders.AUTHORIZATION);
         if (header != null && header.regionMatches(true, 0, BEARER, 0, BEARER.length())) {
             String token = header.substring(BEARER.length()).trim();
-            Optional<UserDetails> user = jwtService.readUsername(token).flatMap(this::loadUser);
+            Optional<UserDetails> user = jwtService.readEmail(token).flatMap(this::loadUser);
 
             if (user.isPresent()) {
                 var authentication = UsernamePasswordAuthenticationToken.authenticated(
@@ -64,10 +64,10 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         chain.doFilter(request, response);
     }
 
-    // A valid token for a user that has since been deleted is no longer accepted
-    private Optional<UserDetails> loadUser(String username) {
+    // A valid token stops working once its user is deleted or deactivated
+    private Optional<UserDetails> loadUser(String email) {
         try {
-            return Optional.of(userDetailsService.loadUserByUsername(username));
+            return Optional.of(userDetailsService.loadUserByUsername(email)).filter(UserDetails::isEnabled);
         } catch (UsernameNotFoundException e) {
             return Optional.empty();
         }

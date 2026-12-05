@@ -8,8 +8,10 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
 
+import java.util.Locale;
+
 /**
- * Creates the admin from ADMIN_USERNAME / ADMIN_PASSWORD on startup.
+ * Creates the admin from ADMIN_NAME / ADMIN_EMAIL / ADMIN_PASSWORD on startup.
  * An existing user is left alone, so restarting never resets a password.
  */
 @Component
@@ -29,19 +31,21 @@ public class AdminUserSeeder implements ApplicationRunner {
 
     @Override
     public void run(ApplicationArguments args) {
-        String username = properties.username();
-        if (!StringUtils.hasText(username) || !StringUtils.hasText(properties.password())) {
-            log.warn("ADMIN_USERNAME or ADMIN_PASSWORD is not set; no admin user created");
+        if (!StringUtils.hasText(properties.name()) || !StringUtils.hasText(properties.email())
+                || !StringUtils.hasText(properties.password())) {
+            log.warn("ADMIN_NAME, ADMIN_EMAIL or ADMIN_PASSWORD is not set; no admin user created");
             return;
         }
-        if (users.findByUsername(username).isPresent()) {
+        String email = properties.email().trim().toLowerCase(Locale.ROOT);
+        if (users.findByEmailIgnoreCase(email).isPresent()) {
             return;
         }
 
         AdminUser admin = new AdminUser();
-        admin.setUsername(username);
+        admin.setName(properties.name().trim());
+        admin.setEmail(email);
         admin.setPasswordHash(passwordEncoder.encode(properties.password()));
         users.save(admin);
-        log.info("Created admin user '{}'", username);
+        log.info("Created admin user {}", email);
     }
 }

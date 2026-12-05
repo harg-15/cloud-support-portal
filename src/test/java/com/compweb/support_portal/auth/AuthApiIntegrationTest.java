@@ -1,8 +1,10 @@
 package com.compweb.support_portal.auth;
 
 import com.compweb.support_portal.TestcontainersConfiguration;
+import com.jayway.jsonpath.JsonPath;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.security.Keys;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
@@ -10,6 +12,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 
@@ -18,6 +21,7 @@ import java.time.Instant;
 import java.util.Date;
 
 import static com.compweb.support_portal.auth.AdminLogin.bearer;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -31,60 +35,124 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @Import(TestcontainersConfiguration.class)
 class AuthApiIntegrationTest {
 
+    private static final String SECOND_ADMIN = "second.admin@compwebsol.in";
+
     @Autowired
     private MockMvc mockMvc;
 
     @Autowired
     private AdminUserRepository users;
 
+    @Autowired
+    private PasswordEncoder passwordEncoder;
+
     @Value("${app.jwt.secret}")
     private String jwtSecret;
 
-    private ResultActions login(String username, String password) throws Exception {
+    // The seeded admin is shared with other test classes; only remove what these tests add
+    @AfterEach
+    void removeExtraAdmins() {
+        users.findByEmailIgnoreCase(SECOND_ADMIN).ifPresent(users::delete);
+    }
+
+    private ResultActions login(String email, String password) throws Exception {
         return mockMvc.perform(post("/api/auth/login")
                 .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"username\": \"%s\", \"password\": \"%s\"}".formatted(username, password)));
+                .content("{\"email\": \"%s\", \"password\": \"%s\"}".formatted(email, password)));
+    }
+
+    private AdminUser saveSecondAdmin(boolean active) {
+        AdminUser user = new AdminUser();
+        user.setName("Second Admin");
+        user.setEmail(SECOND_ADMIN);
+        user.setPasswordHash(passwordEncoder.encode("second-password"));
+        user.setActive(active);
+        return users.save(user);
+    }
+
+    private String signedToken(String subject, Instant expiresAt) {
+        return Jwts.builder()
+                .subject(subject)
+                .issuedAt(Date.from(expiresAt.minusSeconds(3600)))
+                .expiration(Date.from(expiresAt))
+                .signWith(Keys.hmacShaKeyFor(jwtSecret.getBytes(StandardCharsets.UTF_8)))
+                .compact();
+    }
+
+    // --- Seeding ---
+
+    @Test
+    void seededAdminIsStoredWithABcryptHash() {
+        AdminUser admin = users.findByEmailIgnoreCase(AdminLogin.EMAIL).orElseThrow();
+
+        assertEquals("Test Admin", admin.getName());
+        assertTrue(admin.isActive());
+        assertTrue(admin.getPasswordHash().startsWith("$2"));
     }
 
     // --- POST /api/auth/login ---
 
     @Test
-    void seededAdminIsStoredWithABcryptHash() {
-        AdminUser admin = users.findByUsername(AdminLogin.USERNAME).orElseThrow();
-        assertTrue(admin.getPasswordHash().startsWith("$2"));
-    }
+    void loginReturnsTheContractTheAdminAppExpects() throws Exception {
+        AdminUser admin = users.findByEmailIgnoreCase(AdminLogin.EMAIL).orElseThrow();
 
-    @Test
-    void loginReturnsTokenAndExpiry() throws Exception {
-        login(AdminLogin.USERNAME, AdminLogin.PASSWORD)
+        login(AdminLogin.EMAIL, AdminLogin.PASSWORD)
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.token").isNotEmpty())
-                .andExpect(jsonPath("$.expiresAt").isNotEmpty());
+                .andExpect(jsonPath("$.accessToken").isNotEmpty())
+                .andExpect(jsonPath("$.tokenType").value("Bearer"))
+                .andExpect(jsonPath("$.expiresIn").value(3600))
+                .andExpect(jsonPath("$.admin.id").value(admin.getId()))
+                .andExpect(jsonPath("$.admin.name").value("Test Admin"))
+                .andExpect(jsonPath("$.admin.email").value(AdminLogin.EMAIL))
+                .andExpect(jsonPath("$.admin.passwordHash").doesNotExist());
     }
 
     @Test
-    void wrongPasswordIs401() throws Exception {
-        login(AdminLogin.USERNAME, "wrong-password")
+    void emailIsMatchedIgnoringCaseAndSpaces() throws Exception {
+        login("  Admin@CompWebSol.in ", AdminLogin.PASSWORD)
+                .andExpect(status().isOk());
+    }
+
+    @Test
+    void wrongPasswordIs401ProblemDetails() throws Exception {
+        login(AdminLogin.EMAIL, "wrong-password")
                 .andExpect(status().isUnauthorized())
                 .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.status").value(401))
                 .andExpect(jsonPath("$.title").value("Unauthorized"))
-                .andExpect(jsonPath("$.detail").value("Invalid username or password"));
+                .andExpect(jsonPath("$.detail").value("Invalid email or password"));
     }
 
     @Test
-    void unknownUsernameGivesTheSame401() throws Exception {
-        login("nobody", AdminLogin.PASSWORD)
+    void unknownEmailGivesTheSame401() throws Exception {
+        login("nobody@compwebsol.in", AdminLogin.PASSWORD)
                 .andExpect(status().isUnauthorized())
-                .andExpect(jsonPath("$.detail").value("Invalid username or password"));
+                .andExpect(jsonPath("$.detail").value("Invalid email or password"));
+    }
+
+    @Test
+    void inactiveAdminGetsTheSame401EvenWithTheRightPassword() throws Exception {
+        saveSecondAdmin(false);
+
+        login(SECOND_ADMIN, "second-password")
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.detail").value("Invalid email or password"));
     }
 
     @Test
     void loginWithoutPasswordIs400() throws Exception {
         mockMvc.perform(post("/api/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"username\": \"admin\"}"))
+                        .content("{\"email\": \"admin@compwebsol.in\"}"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.errors.password").exists());
+    }
+
+    @Test
+    void loginWithMalformedEmailIs400() throws Exception {
+        login("not-an-email", AdminLogin.PASSWORD)
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors.email").exists());
     }
 
     // --- Protecting /api/admin/** ---
@@ -111,12 +179,7 @@ class AuthApiIntegrationTest {
 
     @Test
     void expiredTokenIs401() throws Exception {
-        String expired = Jwts.builder()
-                .subject(AdminLogin.USERNAME)
-                .issuedAt(Date.from(Instant.now().minusSeconds(7200)))
-                .expiration(Date.from(Instant.now().minusSeconds(60)))
-                .signWith(Keys.hmacShaKeyFor(jwtSecret.getBytes(StandardCharsets.UTF_8)))
-                .compact();
+        String expired = signedToken(AdminLogin.EMAIL, Instant.now().minusSeconds(60));
 
         mockMvc.perform(get("/api/admin/dashboard/summary").with(bearer(expired)))
                 .andExpect(status().isUnauthorized())
@@ -140,11 +203,22 @@ class AuthApiIntegrationTest {
 
     @Test
     void tokenForAUserThatNoLongerExistsIs401() throws Exception {
-        String token = Jwts.builder()
-                .subject("deleted-admin")
-                .expiration(Date.from(Instant.now().plusSeconds(3600)))
-                .signWith(Keys.hmacShaKeyFor(jwtSecret.getBytes(StandardCharsets.UTF_8)))
-                .compact();
+        String token = signedToken("deleted.admin@compwebsol.in", Instant.now().plusSeconds(3600));
+
+        mockMvc.perform(get("/api/admin/dashboard/summary").with(bearer(token)))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void tokenStopsWorkingWhenTheAdminIsDeactivated() throws Exception {
+        AdminUser second = saveSecondAdmin(true);
+        String body = login(SECOND_ADMIN, "second-password")
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        String token = JsonPath.read(body, "$.accessToken");
+
+        second.setActive(false);
+        users.save(second);
 
         mockMvc.perform(get("/api/admin/dashboard/summary").with(bearer(token)))
                 .andExpect(status().isUnauthorized());
@@ -153,7 +227,7 @@ class AuthApiIntegrationTest {
     // --- Public endpoints stay public ---
 
     @Test
-    void swaggerIsPublic() throws Exception {
+    void swaggerIsPublicAndOffersBearerLogin() throws Exception {
         mockMvc.perform(get("/v3/api-docs"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.components.securitySchemes.bearerAuth.scheme").value("bearer"));

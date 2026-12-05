@@ -17,12 +17,16 @@ public class AdminUser {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    private String username;
+    private String name;
+
+    private String email;            // stored in lower case; used to log in
 
     private String passwordHash;     // BCrypt, never the plain password
 
     @Enumerated(EnumType.STRING)
     private AdminRole role = AdminRole.ADMIN;
+
+    private boolean active = true;   // inactive users can't log in, and their tokens stop working
 
     @CreationTimestamp
     private Instant createdAt;
