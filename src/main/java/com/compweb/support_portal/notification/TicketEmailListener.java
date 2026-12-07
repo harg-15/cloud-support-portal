@@ -55,9 +55,9 @@ public class TicketEmailListener {
         log.debug("Mail failure for ticket {}", ticket.ticketNo(), ex);
     }
 
-    // "Mail server connection failed" alone doesn't help; the deepest cause says why (e.g. connection refused)
+    // Spring's mail exceptions repeat every nested cause over several lines. The deepest cause alone
+    // says what went wrong (e.g. "java.net.ConnectException: Connection refused"), kept to one log line.
     private static String reason(Throwable ex) {
-        Throwable root = NestedExceptionUtils.getMostSpecificCause(ex);
-        return root == ex ? String.valueOf(ex.getMessage()) : ex.getMessage() + " (" + root + ")";
+        return NestedExceptionUtils.getMostSpecificCause(ex).toString().replaceAll("\\s+", " ");
     }
 }
