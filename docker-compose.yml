@@ -11,5 +11,14 @@ services:
     volumes:
       - pgdata:/var/lib/postgresql/data
 
+  # Local SMTP server that catches every email the API sends; nothing reaches a real inbox.
+  # Read them at http://localhost:8025
+  mailpit:
+    image: axllent/mailpit:v1.34.1
+    container_name: support-portal-mail
+    ports:
+      - "1025:1025"   # SMTP
+      - "8025:8025"   # web UI
+
 volumes:
   pgdata:
