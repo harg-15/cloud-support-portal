@@ -19,7 +19,7 @@ cd frontend/customer && npm install && npm run dev   # http://localhost:5173
 cd frontend/admin && npm install && npm run dev      # http://localhost:5174
 ```
 
-The Admin App starts in mock mode, so it also works without the backend. See [frontend/README.md](frontend/README.md) for mock mode, tests, Docker images and configuration.
+The Admin App uses the real backend, so log in with the `ADMIN_EMAIL` / `ADMIN_PASSWORD` from your `.env`. To demo it without the backend, turn on mock mode; see [frontend/README.md](frontend/README.md) for mock mode, tests, Docker images and configuration.
 
 ## Environment Variables
 | Variable | Description |

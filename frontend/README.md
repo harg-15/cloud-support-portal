@@ -49,14 +49,12 @@ The Vite dev server forwards every `/api` request to `http://localhost:8080`, so
 
 ### Mock mode (Admin App)
 
-The Admin App can run without the backend. `admin/.env.development` sets `VITE_USE_MOCKS=true`, which answers every admin endpoint from an in-memory copy in `src/api/mock.js`. It has 60 sample tickets with screenshots, and every name, company and email in it is made up. Log in with:
+By default the Admin App talks to the real backend (`VITE_USE_MOCKS=false` in `admin/.env.development`). To demo it without the backend, create `admin/.env.development.local` (git ignores this file) with `VITE_USE_MOCKS=true` and restart `npm run dev`. Every admin endpoint is then answered from an in-memory copy in `src/api/mock.js`. It has 60 sample tickets with screenshots, and every name, company and email in it is made up. Log in with:
 
 - Email: `admin@compwebsol.in`
 - Password: `admin123`
 
 A **MOCK DATA** tag in the top bar shows when mock mode is on. Status changes and the 409 for an invalid change behave like the real API, and the data resets when you reload the page.
-
-To use the real backend, set `VITE_USE_MOCKS=false` in `admin/.env.development.local` (git ignores this file) and restart `npm run dev`. No code changes are needed.
 
 Mock mode only works with `npm run dev`. A production build never includes the mock code or the demo login, even if `VITE_USE_MOCKS` is set.
 
@@ -66,7 +64,7 @@ Vite reads these at build/dev time from `.env.*` files in the app folder.
 
 | Variable | App | Default | What it does |
 |---|---|---|---|
-| `VITE_USE_MOCKS` | admin | `true` in `.env.development` | Use the in-memory mock API instead of the backend. Dev only. |
+| `VITE_USE_MOCKS` | admin | `false` in `.env.development` | Use the in-memory mock API instead of the backend. Dev only. |
 | `VITE_MOCK_SESSION_SECONDS` | admin | `3600` | How long a mock login lasts. Set it low (e.g. `60`) to try the "session expired" flow. |
 
 The Customer App needs no variables. Neither app holds any secrets: everything in a frontend build ends up in the browser.
@@ -83,7 +81,7 @@ npm run build            # production build in dist/
 npm run preview          # serve dist/ locally
 ```
 
-The tests use Vitest and React Testing Library and make no real network calls. The customer tests replace `src/api/tickets.js` with a mock. The admin tests run against the mock API, with its delay turned off.
+The tests use Vitest and React Testing Library and make no real network calls. The customer tests replace `src/api/tickets.js` with a mock. The admin tests run against the mock API, with its delay turned off. They plug in the mock adapter themselves, and `vite.config.js` fixes `VITE_USE_MOCKS` for test runs, so your local `.env` files never change the results.
 
 CI (`.github/workflows/ci.yml`) runs `npm ci`, lint, tests and build for both apps on every pull request and every push to `main`.
 
