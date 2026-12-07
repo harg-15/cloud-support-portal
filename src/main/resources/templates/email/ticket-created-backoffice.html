@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<!--/*
+  Sent to the support team (app.mail.backoffice) when a ticket is created.
+  Every value comes from the customer, so only th:text is used: it escapes HTML.
+  Inline styles and tables, because many email clients ignore <style> blocks and modern CSS layout.
+*/-->
+<html xmlns:th="http://www.thymeleaf.org" lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title th:text="${ticketNo}">CW-20261207-0001</title>
+</head>
+<body style="margin:0; padding:0; background-color:#f4f5f7;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background-color:#f4f5f7;">
+    <tr>
+        <td align="center" style="padding:24px 12px;">
+            <table role="presentation" width="100%" cellpadding="0" cellspacing="0"
+                   style="max-width:640px; background-color:#ffffff; border:1px solid #dfe1e6; border-radius:4px;
+                          font-family:Arial, Helvetica, sans-serif; font-size:14px; line-height:1.5; color:#172b4d;">
+                <tr>
+                    <td style="padding:20px 28px; border-bottom:1px solid #dfe1e6;">
+                        <div style="font-size:16px; font-weight:bold;">
+                            New support request <span th:text="${ticketNo}">CW-20261207-0001</span>
+                        </div>
+                        <div style="color:#5e6c84;" th:text="${createdAt}">7 Dec 2026, 10:30 IST</div>
+                    </td>
+                </tr>
+                <tr>
+                    <td style="padding:20px 28px;">
+                        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="font-size:14px;">
+                            <tr>
+                                <td style="padding:6px 0; width:160px; color:#5e6c84; vertical-align:top;">Priority</td>
+                                <td style="padding:6px 0; font-weight:bold;" th:text="${priority}">High</td>
+                            </tr>
+                            <tr>
+                                <td style="padding:6px 0; color:#5e6c84; vertical-align:top;">Request type</td>
+                                <td style="padding:6px 0;" th:text="${complaintType}">Complaint</td>
+                            </tr>
+                            <tr>
+                                <td style="padding:6px 0; color:#5e6c84; vertical-align:top;">Customer</td>
+                                <td style="padding:6px 0;" th:text="${customerName}">Customer name</td>
+                            </tr>
+                            <tr>
+                                <td style="padding:6px 0; color:#5e6c84; vertical-align:top;">Email</td>
+                                <td style="padding:6px 0;" th:text="${email}">customer@example.com</td>
+                            </tr>
+                            <tr th:if="${!#strings.isEmpty(ccEmails)}">
+                                <td style="padding:6px 0; color:#5e6c84; vertical-align:top;">CC</td>
+                                <td style="padding:6px 0;" th:text="${ccEmails}">cc@example.com</td>
+                            </tr>
+                            <tr>
+                                <td style="padding:6px 0; color:#5e6c84; vertical-align:top;">Contact number</td>
+                                <td style="padding:6px 0;" th:text="${contactNo}">+91 98765 43210</td>
+                            </tr>
+                            <tr>
+                                <td style="padding:6px 0; color:#5e6c84; vertical-align:top;">Organization</td>
+                                <td style="padding:6px 0;" th:text="${organizationName}">Organization</td>
+                            </tr>
+                            <tr>
+                                <td style="padding:6px 0; color:#5e6c84; vertical-align:top;">Cloud username</td>
+                                <td style="padding:6px 0;" th:text="${cloudUsername}">username</td>
+                            </tr>
+                            <tr>
+                                <td style="padding:6px 0; color:#5e6c84; vertical-align:top;">Server name / IP</td>
+                                <td style="padding:6px 0;" th:text="${serverNameOrIp}">srv-01</td>
+                            </tr>
+                            <tr>
+                                <td style="padding:6px 0; color:#5e6c84; vertical-align:top;">Attachments</td>
+                                <td style="padding:6px 0;" th:text="${attachmentCount}">0</td>
+                            </tr>
+                        </table>
+
+                        <div style="margin:20px 0 6px; color:#5e6c84;">Subject</div>
+                        <div style="font-weight:bold;" th:text="${subject}">Subject</div>
+
+                        <div style="margin:20px 0 6px; color:#5e6c84;">Message</div>
+                        <!--/* pre-wrap keeps the customer's line breaks without turning them into HTML */-->
+                        <div style="padding:12px 14px; background-color:#f7f8f9; border:1px solid #dfe1e6;
+                                    border-radius:4px; white-space:pre-wrap; word-break:break-word;"
+                             th:text="${message}">Message</div>
+                    </td>
+                </tr>
+                <tr>
+                    <td style="padding:16px 28px; border-top:1px solid #dfe1e6; font-size:12px; color:#5e6c84;">
+                        Open the ticket in the admin app to view attachments, change its status or reply.
+                    </td>
+                </tr>
+            </table>
+        </td>
+    </tr>
+</table>
+</body>
+</html>
