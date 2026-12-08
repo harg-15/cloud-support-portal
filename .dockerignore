@@ -1,0 +1,20 @@
+# Files Docker never sends to the backend build. Smaller build context = faster builds,
+# and secrets or local data can't end up inside the image by accident.
+.git
+.github
+.idea
+.vscode
+*.iml
+target/
+uploads/
+docs/
+frontend/
+scripts/
+.env
+.env.*
+!.env.example
+*.log
+HELP.md
+README.md
+docker-compose.yml
+Dockerfile
