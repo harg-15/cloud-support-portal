@@ -1,3 +1,13 @@
+# Two ways to use this file:
+#
+#   docker compose up -d                          → only Postgres + Mailpit
+#                                                    (run the API from IntelliJ and the apps with npm run dev)
+#   docker compose --profile app up -d --build    → the whole system in containers
+#                                                    (API, Customer App, Admin App, Postgres, Mailpit)
+#
+# Services in the "app" profile only start when that profile is asked for, so the everyday
+# development command never fights IntelliJ for port 8080.
+
 services:
   postgres:
     image: postgres:17
@@ -10,6 +20,13 @@ services:
       - "5433:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
+    # "Up" is not "ready": Postgres needs a few seconds before it accepts connections.
+    # The backend waits for this check, so Flyway never runs against a database that isn't ready.
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
 
   # Local SMTP server that catches every email the API sends; nothing reaches a real inbox.
   # Read them at http://localhost:8025
@@ -20,5 +37,53 @@ services:
       - "1025:1025"   # SMTP
       - "8025:8025"   # web UI
 
+  # Spring Boot API, built from the Dockerfile in the repository root
+  backend:
+    profiles: ["app"]
+    build: .
+    container_name: support-portal-api
+    env_file: .env
+    # These win over the same names in .env. Inside Docker, "localhost" is the container
+    # itself, so the API reaches the others by their service names.
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB}
+      MAIL_HOST: mailpit
+      MAIL_PORT: "1025"
+      ATTACHMENTS_DIR: /app/uploads
+    ports:
+      - "127.0.0.1:8080:8080"   # Swagger and Postman from this machine only
+    volumes:
+      - uploads:/app/uploads    # attachments survive container restarts and rebuilds
+    depends_on:
+      postgres:
+        condition: service_healthy
+      mailpit:
+        condition: service_started
+    restart: unless-stopped
+
+  # Public support form. Its nginx forwards only POST /api/tickets to the backend.
+  customer:
+    profiles: ["app"]
+    build: ./frontend/customer
+    container_name: support-portal-customer
+    ports:
+      - "8081:80"
+    depends_on:
+      - backend
+    restart: unless-stopped
+
+  # Support team console. Bound to 127.0.0.1 so other machines can't reach it;
+  # in production it sits behind the company firewall / VPN (design doc, section 9).
+  admin:
+    profiles: ["app"]
+    build: ./frontend/admin
+    container_name: support-portal-admin
+    ports:
+      - "127.0.0.1:8082:80"
+    depends_on:
+      - backend
+    restart: unless-stopped
+
 volumes:
   pgdata:
+  uploads:
