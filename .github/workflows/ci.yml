@@ -53,3 +53,37 @@ jobs:
 
       - name: Build
         run: npm run build
+
+  # Builds every Docker image and runs the whole system the way `docker compose --profile app up`
+  # does on a laptop, then checks it end to end through the two websites (scripts/smoke-test.sh).
+  # Runs only after the backend and frontend jobs pass, so a red test never wastes a Docker build.
+  docker:
+    needs: [build, frontend]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out code
+        uses: actions/checkout@v5
+
+      - name: Create .env with throwaway secrets
+        run: |
+          cp .env.example .env
+          sed -i "s|^POSTGRES_PASSWORD=.*|POSTGRES_PASSWORD=$(openssl rand -hex 16)|" .env
+          sed -i "s|^JWT_SECRET=.*|JWT_SECRET=$(openssl rand -hex 32)|" .env
+          sed -i "s|^ADMIN_PASSWORD=.*|ADMIN_PASSWORD=$(openssl rand -hex 16)|" .env
+
+      - name: Build images and start the full stack
+        run: docker compose --profile app up -d --build --wait --wait-timeout 300
+
+      - name: Smoke test
+        run: |
+          export ADMIN_EMAIL="$(grep '^ADMIN_EMAIL=' .env | cut -d= -f2-)"
+          export ADMIN_PASSWORD="$(grep '^ADMIN_PASSWORD=' .env | cut -d= -f2-)"
+          scripts/smoke-test.sh
+
+      - name: Show container logs
+        if: failure()
+        run: docker compose --profile app logs --no-color
+
+      - name: Stop the stack
+        if: always()
+        run: docker compose --profile app down -v
