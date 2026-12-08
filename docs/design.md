@@ -44,8 +44,30 @@ cloud-support-portal/
 ├── frontend/customer/  ← Customer App
 ├── frontend/admin/     ← Admin App
 ├── docs/               ← design and diagrams
+├── scripts/            ← smoke test for the Docker stack (run by CI)
+├── Dockerfile          ← API image
 └── docker-compose.yml  ← runs the full system locally
 ```
+
+### Running in Docker
+`docker compose --profile app up -d --build` starts five containers:
+
+| Service | Image | Port on the host | Notes |
+|---|---|---|---|
+| postgres | postgres:17 | 5433 | data in the `pgdata` volume; health check so the API waits until it accepts connections |
+| mailpit | axllent/mailpit | 1025 (SMTP), 8025 (web) | catches every email in development |
+| backend | built from `Dockerfile` | 127.0.0.1:8080 | runs as a non-root user; attachments in the `uploads` volume |
+| customer | built from `frontend/customer` | 8081 | nginx; forwards only `POST /api/tickets` to the API |
+| admin | built from `frontend/admin` | 127.0.0.1:8082 | nginx; forwards `/api/` to the API |
+
+The API image is built in two stages: a JDK stage compiles the jar (dependencies are a
+separate cached layer, so a code change doesn't download them again), and the final
+stage holds only a JRE and the jar. Tests are not run inside the image build because
+they need Docker (Testcontainers); CI runs them first, then builds the images and runs
+an end-to-end smoke test against the running stack.
+
+Without `--profile app`, `docker compose up -d` starts only postgres and mailpit, for
+development with the API running from the IDE.
 
 **Rationale for two separate apps:** customers never download admin code, each
 app can be released independently, and the admin app can be kept off the
@@ -107,7 +129,7 @@ public internet.
 | size_bytes | BIGINT | yes | |
 | created_at | TIMESTAMPTZ | yes | |
 
-### 4.3 ticket_comment
+### 4.3 ticket_comment (planned)
 | Field | Type | Required | Notes |
 |---|---|---|---|
 | id | BIGINT | yes | primary key |
@@ -263,19 +285,22 @@ with delivery status, which is part of the planned message queue.
 
 ## 7. API
 
-| Method | Path | Access | Purpose |
-|---|---|---|---|
-| POST | /api/tickets | Public | Submit a ticket with attachments |
-| POST | /api/auth/login | Public (internal network) | Admin login; returns a JWT |
-| GET | /api/admin/dashboard/summary | Admin | Ticket counts by status |
-| GET | /api/admin/tickets | Admin | List with page, size, search, status, priority |
-| GET | /api/admin/tickets/{id} | Admin | Ticket details |
-| PATCH | /api/admin/tickets/{id} | Admin | Edit allowed fields |
-| PATCH | /api/admin/tickets/{id}/status | Admin | Change status |
-| DELETE | /api/admin/tickets/{id} | Admin | Soft delete |
-| GET | /api/admin/tickets/{id}/attachments/{attachmentId} | Admin | View or download a file |
-| GET | /api/admin/tickets/{id}/comments | Admin | List notes and replies |
-| POST | /api/admin/tickets/{id}/comments | Admin | Add a note or reply |
+| Method | Path | Access | Purpose | Status |
+|---|---|---|---|---|
+| POST | /api/tickets | Public | Submit a ticket with attachments | Done |
+| POST | /api/auth/login | Public (internal network) | Admin login; returns a JWT | Done |
+| GET | /api/admin/dashboard/summary | Admin | Ticket counts by status | Done |
+| GET | /api/admin/tickets | Admin | List with page, size, search, status, priority | Done |
+| GET | /api/admin/tickets/{id} | Admin | Ticket details | Done |
+| PATCH | /api/admin/tickets/{id} | Admin | Edit allowed fields | Planned |
+| PATCH | /api/admin/tickets/{id}/status | Admin | Change status | Done |
+| DELETE | /api/admin/tickets/{id} | Admin | Soft delete | Planned |
+| GET | /api/admin/tickets/{id}/attachments/{attachmentId} | Admin | View or download a file | Done |
+| GET | /api/admin/tickets/{id}/comments | Admin | List notes and replies | Planned |
+| POST | /api/admin/tickets/{id}/comments | Admin | Add a note or reply | Planned |
+
+"Planned" endpoints (editing, soft delete, notes and replies) are part of the agreed
+scope and come next; the `ticket_comment` table (4.3) is created together with them.
 
 Interactive API documentation is available through Swagger UI. Use the
 Authorize button with a token from `/api/auth/login` to call admin endpoints.
@@ -318,6 +343,11 @@ API, because the API can be called directly.
 
 ## 9. Security
 - The Admin App and `/api/admin/**` are reachable only from the company network.
+- The Customer App's nginx forwards only `POST /api/tickets` to the API and answers 404
+  for every other `/api/` path, so the admin API and login are never reachable through
+  the public website.
+- In Docker Compose the API and the Admin App are bound to `127.0.0.1`, and the API
+  container runs as a non-root user.
 - Every `/api/admin/**` request also requires a valid JWT (defense in depth).
 - Tokens are signed with HS256 using `JWT_SECRET` (at least 32 characters; the
   API refuses to start without it) and expire after `JWT_EXPIRY` (default 1 hour).
