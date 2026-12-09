@@ -19,7 +19,7 @@ import TaskAltIcon from '@mui/icons-material/TaskAlt'
 import { getDashboardSummary, listTickets } from '../api/tickets.js'
 import PageHeader from '../components/PageHeader.jsx'
 import StatusChip from '../components/StatusChip.jsx'
-import useRequest from '../hooks/useRequest.js'
+import useRequest, { AUTO_REFRESH_MS } from '../hooks/useRequest.js'
 import { formatDateTime } from '../utils/format.js'
 import { STATUSES, TOTAL_TONE } from '../utils/labels.js'
 
@@ -179,9 +179,9 @@ function RecentTickets({ tickets, loading }) {
 }
 
 export default function DashboardPage() {
-  const summary = useRequest(getDashboardSummary)
+  const summary = useRequest(getDashboardSummary, { refreshEvery: AUTO_REFRESH_MS })
   const loadRecent = useCallback(() => listTickets({ size: 5, sort: 'createdAt,desc' }), [])
-  const recent = useRequest(loadRecent)
+  const recent = useRequest(loadRecent, { refreshEvery: AUTO_REFRESH_MS })
 
   const error = summary.error ?? recent.error
 

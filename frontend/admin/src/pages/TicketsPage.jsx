@@ -19,7 +19,7 @@ import PageHeader from '../components/PageHeader.jsx'
 import PriorityChip from '../components/PriorityChip.jsx'
 import SearchField from '../components/SearchField.jsx'
 import StatusChip from '../components/StatusChip.jsx'
-import useRequest from '../hooks/useRequest.js'
+import useRequest, { AUTO_REFRESH_MS } from '../hooks/useRequest.js'
 import { formatDateTime } from '../utils/format.js'
 import { PRIORITIES, STATUSES } from '../utils/labels.js'
 import { PAGE_SIZES, readTicketQuery, writeTicketQuery } from '../utils/ticketQuery.js'
@@ -188,7 +188,7 @@ export default function TicketsPage() {
     () => listTickets({ page, size, search, status, priority, sort }),
     [page, size, search, status, priority, sort],
   )
-  const { data, loading, error, retry } = useRequest(load)
+  const { data, loading, error, retry } = useRequest(load, { refreshEvery: AUTO_REFRESH_MS })
 
   const update = useCallback(
     (changes, { replace = false } = {}) => {
