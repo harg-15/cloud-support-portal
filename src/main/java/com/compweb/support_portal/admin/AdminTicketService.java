@@ -101,7 +101,8 @@ public class AdminTicketService {
     }
 
     /**
-     * Replaces the editable fields of a ticket (design doc, section 5.3).
+     * Replaces the editable fields of a ticket (design doc, section 5.2): priority, complaint type,
+     * subject, contact number and server name/IP. Everything else is the customer's original request.
      * A closed ticket is final, so editing it is a 409 like any other change to it.
      */
     @Transactional
@@ -111,8 +112,15 @@ public class AdminTicketService {
             throw ApiException.conflict("Ticket is closed",
                     "Ticket %s is closed and can't be edited".formatted(ticket.getTicketNo()));
         }
-        ticket.applyDetails(request);   // same cleaning as when the customer created it
-        tickets.flush();                // write now, so updatedAt in the response is the new one
+        // Trimmed the same way as when the customer created the ticket (TicketService.create)
+        ticket.setPriority(request.priority());
+        ticket.setComplaintType(request.complaintType());
+        ticket.setSubject(request.subject().trim());
+        ticket.setContactNo(request.contactNo().trim());
+        ticket.setServerNameOrIp(request.serverNameOrIp().trim());
+        // No save(): the ticket is managed, so dirty checking writes the changes.
+        // Flushing now also gives the response the new updatedAt.
+        tickets.flush();
         return AdminTicketMapper.toDetail(ticket);
     }
 

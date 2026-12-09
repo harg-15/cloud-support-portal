@@ -140,20 +140,14 @@ class AdminTicketApiIntegrationTest {
 
     // --- PUT /api/admin/tickets/{id} ---
 
-    /** A valid edit body: every editable field, with messy input the server must clean up. */
+    /** A valid edit body: the five editable fields, with spaces the server must trim. */
     private static final String EDIT_JSON = """
             {
-              "customerName": "  Rahul K. Sharma  ",
-              "email": "  Rahul.Sharma@Customer.com ",
-              "ccEmails": "Ops@Customer.com, ops@customer.com , it@customer.com",
               "priority": "HIGH",
               "complaintType": "REQUIREMENT",
-              "contactNo": " +91 9123456780 ",
-              "organizationName": "Customer Pvt. Ltd. (Pune)",
-              "cloudUsername": "cust456",
-              "serverNameOrIp": "10.0.0.15",
               "subject": "  Need more storage  ",
-              "message": "Please add 100 GB.\\nThanks."
+              "contactNo": " +91 9123456780 ",
+              "serverNameOrIp": " 10.0.0.15 "
             }
             """;
 
@@ -164,53 +158,61 @@ class AdminTicketApiIntegrationTest {
     }
 
     @Test
-    void editReplacesFieldsCleansThemAndKeepsNumberAndStatus() throws Exception {
+    void editChangesTheEditableFieldsAndKeepsEverythingElse() throws Exception {
         SupportTicket ticket = saveTicket("CW-20261203-0001", "Rahul Sharma", TicketStatus.IN_PROGRESS, Priority.LOW);
 
         editTicket(ticket.getId(), EDIT_JSON)
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.ticketNo").value("CW-20261203-0001"))
-                .andExpect(jsonPath("$.status").value("IN_PROGRESS"))
-                .andExpect(jsonPath("$.customerName").value("Rahul K. Sharma"))
-                .andExpect(jsonPath("$.email").value("rahul.sharma@customer.com"))
-                .andExpect(jsonPath("$.ccEmails").value("ops@customer.com,it@customer.com"))
                 .andExpect(jsonPath("$.priority").value("HIGH"))
                 .andExpect(jsonPath("$.complaintType").value("REQUIREMENT"))
-                .andExpect(jsonPath("$.contactNo").value("+91 9123456780"))
                 .andExpect(jsonPath("$.subject").value("Need more storage"))
-                .andExpect(jsonPath("$.message").value("Please add 100 GB.\nThanks."));
+                .andExpect(jsonPath("$.contactNo").value("+91 9123456780"))
+                .andExpect(jsonPath("$.serverNameOrIp").value("10.0.0.15"))
+                // not editable: unchanged
+                .andExpect(jsonPath("$.ticketNo").value("CW-20261203-0001"))
+                .andExpect(jsonPath("$.status").value("IN_PROGRESS"))
+                .andExpect(jsonPath("$.customerName").value("Rahul Sharma"))
+                .andExpect(jsonPath("$.email").value("rahul.sharma@customer.com"));
 
         SupportTicket saved = tickets.findById(ticket.getId()).orElseThrow();
-        assertEquals("10.0.0.15", saved.getServerNameOrIp());
         assertEquals(Priority.HIGH, saved.getPriority());
+        assertEquals("Need more storage", saved.getSubject());
     }
 
     @Test
-    void editWithEmptyCcClearsTheCcList() throws Exception {
+    void editIgnoresFieldsThatAreNotEditable() throws Exception {
         SupportTicket ticket = saveTicket("CW-20261203-0001", "Rahul Sharma");
-        ticket.setCcEmails("old@customer.com");
-        tickets.save(ticket);
+        String withExtras = EDIT_JSON.replace("{", """
+                {
+                  "ticketNo": "CW-19990101-9999",
+                  "email": "attacker@example.com",
+                  "message": "changed",
+                  "status": "CLOSED",
+                """);
 
-        editTicket(ticket.getId(), EDIT_JSON.replace("Ops@Customer.com, ops@customer.com , it@customer.com", ""))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.ccEmails").doesNotExist());
+        editTicket(ticket.getId(), withExtras)
+                .andExpect(status().isOk());
 
-        assertNull(tickets.findById(ticket.getId()).orElseThrow().getCcEmails());
+        SupportTicket saved = tickets.findById(ticket.getId()).orElseThrow();
+        assertEquals("CW-20261203-0001", saved.getTicketNo());
+        assertEquals("rahul.sharma@customer.com", saved.getEmail());
+        assertEquals("The application is running slow.", saved.getMessage());
+        assertEquals(TicketStatus.OPEN, saved.getStatus());
     }
 
     @Test
     void editWithInvalidFieldsIs400AndChangesNothing() throws Exception {
         SupportTicket ticket = saveTicket("CW-20261203-0001", "Rahul Sharma");
         String invalid = EDIT_JSON
-                .replace("  Rahul.Sharma@Customer.com ", "not-an-email")
+                .replace(" +91 9123456780 ", "call me")
                 .replace("  Need more storage  ", "");
 
         editTicket(ticket.getId(), invalid)
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.errors.email").exists())
+                .andExpect(jsonPath("$.errors.contactNo").exists())
                 .andExpect(jsonPath("$.errors.subject").exists());
 
-        assertEquals("Rahul Sharma", tickets.findById(ticket.getId()).orElseThrow().getCustomerName());
+        assertEquals("Server slow for Rahul Sharma", tickets.findById(ticket.getId()).orElseThrow().getSubject());
     }
 
     @Test
@@ -222,7 +224,7 @@ class AdminTicketApiIntegrationTest {
                 .andExpect(jsonPath("$.title").value("Ticket is closed"))
                 .andExpect(jsonPath("$.detail").value("Ticket CW-20261203-0001 is closed and can't be edited"));
 
-        assertEquals("Rahul Sharma", tickets.findById(ticket.getId()).orElseThrow().getCustomerName());
+        assertEquals(Priority.LOW, tickets.findById(ticket.getId()).orElseThrow().getPriority());
     }
 
     @Test

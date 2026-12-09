@@ -79,8 +79,8 @@ public class AdminTicketController {
     }
 
     /**
-     * PUT, not PATCH: the admin app sends every editable field, and the ticket takes exactly those
-     * values (an empty CC clears the CC list). Status has its own endpoint because it has rules.
+     * PUT, not PATCH: the admin app always sends all five editable fields, and the ticket takes
+     * exactly those values. Status has its own endpoint because it has lifecycle rules.
      */
     @PutMapping("/tickets/{id}")
     public TicketDetailResponse updateTicket(@PathVariable Long id, @Valid @RequestBody UpdateTicketRequest request) {
