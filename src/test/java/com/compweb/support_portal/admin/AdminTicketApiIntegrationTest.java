@@ -29,8 +29,12 @@ import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.hamcrest.Matchers.containsString;
 import static com.compweb.support_portal.auth.AdminLogin.bearer;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -132,6 +136,153 @@ class AdminTicketApiIntegrationTest {
     void detailWithNonNumericIdIs400() throws Exception {
         perform(get("/api/admin/tickets/abc"))
                 .andExpect(status().isBadRequest());
+    }
+
+    // --- PUT /api/admin/tickets/{id} ---
+
+    /** A valid edit body: the five editable fields, with spaces the server must trim. */
+    private static final String EDIT_JSON = """
+            {
+              "priority": "HIGH",
+              "complaintType": "REQUIREMENT",
+              "subject": "  Need more storage  ",
+              "contactNo": " +91 9123456780 ",
+              "serverNameOrIp": " 10.0.0.15 "
+            }
+            """;
+
+    private ResultActions editTicket(Long id, String json) throws Exception {
+        return perform(put("/api/admin/tickets/{id}", id)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(json));
+    }
+
+    @Test
+    void editChangesTheEditableFieldsAndKeepsEverythingElse() throws Exception {
+        SupportTicket ticket = saveTicket("CW-20261203-0001", "Rahul Sharma", TicketStatus.IN_PROGRESS, Priority.LOW);
+
+        editTicket(ticket.getId(), EDIT_JSON)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.priority").value("HIGH"))
+                .andExpect(jsonPath("$.complaintType").value("REQUIREMENT"))
+                .andExpect(jsonPath("$.subject").value("Need more storage"))
+                .andExpect(jsonPath("$.contactNo").value("+91 9123456780"))
+                .andExpect(jsonPath("$.serverNameOrIp").value("10.0.0.15"))
+                // not editable: unchanged
+                .andExpect(jsonPath("$.ticketNo").value("CW-20261203-0001"))
+                .andExpect(jsonPath("$.status").value("IN_PROGRESS"))
+                .andExpect(jsonPath("$.customerName").value("Rahul Sharma"))
+                .andExpect(jsonPath("$.email").value("rahul.sharma@customer.com"));
+
+        SupportTicket saved = tickets.findById(ticket.getId()).orElseThrow();
+        assertEquals(Priority.HIGH, saved.getPriority());
+        assertEquals("Need more storage", saved.getSubject());
+    }
+
+    @Test
+    void editIgnoresFieldsThatAreNotEditable() throws Exception {
+        SupportTicket ticket = saveTicket("CW-20261203-0001", "Rahul Sharma");
+        String withExtras = EDIT_JSON.replace("{", """
+                {
+                  "ticketNo": "CW-19990101-9999",
+                  "email": "attacker@example.com",
+                  "message": "changed",
+                  "status": "CLOSED",
+                """);
+
+        editTicket(ticket.getId(), withExtras)
+                .andExpect(status().isOk());
+
+        SupportTicket saved = tickets.findById(ticket.getId()).orElseThrow();
+        assertEquals("CW-20261203-0001", saved.getTicketNo());
+        assertEquals("rahul.sharma@customer.com", saved.getEmail());
+        assertEquals("The application is running slow.", saved.getMessage());
+        assertEquals(TicketStatus.OPEN, saved.getStatus());
+    }
+
+    @Test
+    void editWithInvalidFieldsIs400AndChangesNothing() throws Exception {
+        SupportTicket ticket = saveTicket("CW-20261203-0001", "Rahul Sharma");
+        String invalid = EDIT_JSON
+                .replace(" +91 9123456780 ", "call me")
+                .replace("  Need more storage  ", "");
+
+        editTicket(ticket.getId(), invalid)
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors.contactNo").exists())
+                .andExpect(jsonPath("$.errors.subject").exists());
+
+        assertEquals("Server slow for Rahul Sharma", tickets.findById(ticket.getId()).orElseThrow().getSubject());
+    }
+
+    @Test
+    void editOfClosedTicketIs409() throws Exception {
+        SupportTicket ticket = saveTicket("CW-20261203-0001", "Rahul Sharma", TicketStatus.CLOSED, Priority.LOW);
+
+        editTicket(ticket.getId(), EDIT_JSON)
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.title").value("Ticket is closed"))
+                .andExpect(jsonPath("$.detail").value("Ticket CW-20261203-0001 is closed and can't be edited"));
+
+        assertEquals(Priority.LOW, tickets.findById(ticket.getId()).orElseThrow().getPriority());
+    }
+
+    @Test
+    void editOfUnknownTicketIs404() throws Exception {
+        editTicket(999L, EDIT_JSON)
+                .andExpect(status().isNotFound());
+    }
+
+    // --- DELETE /api/admin/tickets/{id} ---
+
+    @Test
+    void deleteHidesTheTicketEverywhereButKeepsTheRow() throws Exception {
+        SupportTicket deleted = saveTicket("CW-20261203-0001", "Rahul Sharma");
+        saveTicket("CW-20261203-0002", "Priya Nair");
+
+        perform(delete("/api/admin/tickets/{id}", deleted.getId()))
+                .andExpect(status().isNoContent());
+
+        perform(get("/api/admin/tickets/{id}", deleted.getId()))
+                .andExpect(status().isNotFound());
+        perform(get("/api/admin/tickets"))
+                .andExpect(jsonPath("$.page.totalElements").value(1))
+                .andExpect(jsonPath("$.content[0].ticketNo").value("CW-20261203-0002"));
+        perform(get("/api/admin/dashboard/summary"))
+                .andExpect(jsonPath("$.total").value(1));
+
+        // Soft delete: the row is still there, only marked
+        assertNotNull(tickets.findById(deleted.getId()).orElseThrow().getDeletedAt());
+    }
+
+    @Test
+    void deletingTwiceIs404() throws Exception {
+        SupportTicket ticket = saveTicket("CW-20261203-0001", "Rahul Sharma");
+
+        perform(delete("/api/admin/tickets/{id}", ticket.getId())).andExpect(status().isNoContent());
+        perform(delete("/api/admin/tickets/{id}", ticket.getId())).andExpect(status().isNotFound());
+    }
+
+    @Test
+    void deletedTicketCannotBeEdited() throws Exception {
+        SupportTicket ticket = saveTicket("CW-20261203-0001", "Rahul Sharma");
+        perform(delete("/api/admin/tickets/{id}", ticket.getId())).andExpect(status().isNoContent());
+
+        editTicket(ticket.getId(), EDIT_JSON)
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void editAndDeleteNeedALogin() throws Exception {
+        SupportTicket ticket = saveTicket("CW-20261203-0001", "Rahul Sharma");
+
+        mockMvc.perform(delete("/api/admin/tickets/{id}", ticket.getId()))
+                .andExpect(status().isUnauthorized());
+        mockMvc.perform(put("/api/admin/tickets/{id}", ticket.getId())
+                        .contentType(MediaType.APPLICATION_JSON).content(EDIT_JSON))
+                .andExpect(status().isUnauthorized());
+
+        assertNull(tickets.findById(ticket.getId()).orElseThrow().getDeletedAt());
     }
 
     // --- PATCH /api/admin/tickets/{id}/status ---

@@ -24,6 +24,17 @@ export async function updateTicketStatus(id, status) {
   return data
 }
 
+// Sends every editable field; the server replaces them all (PUT). Status has its own endpoint.
+export async function updateTicket(id, fields) {
+  const { data } = await client.put(`/admin/tickets/${id}`, fields)
+  return data
+}
+
+// Soft delete on the server: the ticket disappears from the app but stays in the database.
+export async function deleteTicket(id) {
+  await client.delete(`/admin/tickets/${id}`)
+}
+
 export async function getAttachmentBlob(ticketId, attachmentId) {
   const { data } = await client.get(`/admin/tickets/${ticketId}/attachments/${attachmentId}`, {
     responseType: 'blob',

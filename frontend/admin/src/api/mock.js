@@ -165,6 +165,37 @@ function changeStatus(id, body) {
   return toDetail(ticket)
 }
 
+const EDITABLE = ['priority', 'complaintType', 'subject', 'contactNo', 'serverNameOrIp']
+
+// Same rules as the backend's PUT /admin/tickets/{id}: only the editable fields change
+function updateTicket(id, body = {}) {
+  const ticket = findTicket(id)
+  if (ticket.status === 'CLOSED') {
+    throw new Problem(409, 'Ticket is closed', `Ticket ${ticket.ticketNo} is closed and can't be edited`)
+  }
+  const errors = {}
+  for (const field of EDITABLE) {
+    if (!String(body[field] ?? '').trim()) errors[field] = 'must not be blank'
+  }
+  if (!errors.contactNo && !/^[+0-9 ]{10,20}$/.test(body.contactNo)) {
+    errors.contactNo = 'must be 10-20 characters: digits, spaces or +'
+  }
+  if (Object.keys(errors).length) {
+    const problem = badRequest('One or more fields are invalid.')
+    problem.errors = errors
+    throw problem
+  }
+  for (const field of EDITABLE) ticket[field] = String(body[field]).trim()
+  ticket.updatedAt = new Date().toISOString()
+  return toDetail(ticket)
+}
+
+function deleteTicket(id) {
+  const ticket = findTicket(id)
+  data().tickets = data().tickets.filter((t) => t !== ticket)
+  return null
+}
+
 function attachment(ticketId, attachmentId) {
   const ticket = findTicket(ticketId)
   const file = ticket.attachments.find((a) => String(a.id) === attachmentId)
@@ -188,6 +219,12 @@ function route(method, path, config, body) {
   if (method === 'get' && path === '/admin/tickets') return list(config.params)
   if (method === 'get' && (match = /^\/admin\/tickets\/(\d+)$/.exec(path))) {
     return toDetail(findTicket(match[1]))
+  }
+  if (method === 'put' && (match = /^\/admin\/tickets\/(\d+)$/.exec(path))) {
+    return updateTicket(match[1], body)
+  }
+  if (method === 'delete' && (match = /^\/admin\/tickets\/(\d+)$/.exec(path))) {
+    return deleteTicket(match[1])
   }
   if (method === 'patch' && (match = /^\/admin\/tickets\/(\d+)\/status$/.exec(path))) {
     return changeStatus(match[1], body)
@@ -217,6 +254,7 @@ export default async function mockAdapter(config) {
   try {
     const body = route(method, path, config, parseBody(config.data))
     const isBlob = body instanceof Blob
+    if (body === null) return { ...response, status: 204, statusText: 'No Content', data: '' }
     return {
       ...response,
       status: 200,
@@ -237,6 +275,7 @@ export default async function mockAdapter(config) {
         status: error.status,
         detail: error.detail,
         instance: `/api${path}`,
+        ...(error.errors ? { errors: error.errors } : {}),
       },
     }
     throw new AxiosError(
