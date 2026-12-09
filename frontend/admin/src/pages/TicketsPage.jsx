@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useMemo } from 'react'
-import { Link as RouterLink, useNavigate, useSearchParams } from 'react-router-dom'
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { Link as RouterLink, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { DataGrid } from '@mui/x-data-grid'
 import Alert from '@mui/material/Alert'
 import Box from '@mui/material/Box'
@@ -7,6 +7,7 @@ import Button from '@mui/material/Button'
 import Link from '@mui/material/Link'
 import MenuItem from '@mui/material/MenuItem'
 import Paper from '@mui/material/Paper'
+import Snackbar from '@mui/material/Snackbar'
 import Tooltip from '@mui/material/Tooltip'
 import TextField from '@mui/material/TextField'
 import Typography from '@mui/material/Typography'
@@ -170,6 +171,9 @@ function NoTickets({ filtered, onClear }) {
 export default function TicketsPage() {
   const [searchParams] = useSearchParams()
   const navigate = useNavigate()
+  const location = useLocation()
+  // A message handed over by another page, e.g. "Ticket … deleted." after a delete
+  const [notice, setNotice] = useState(location.state?.notice ?? null)
   const theme = useTheme()
   const belowXl = useMediaQuery(theme.breakpoints.down('xl'))
   const belowLg = useMediaQuery(theme.breakpoints.down('lg'))
@@ -369,6 +373,19 @@ export default function TicketsPage() {
           })}
         />
       </Paper>
+
+      <Snackbar
+        open={Boolean(notice)}
+        autoHideDuration={4000}
+        onClose={(_event, reason) => reason !== 'clickaway' && setNotice(null)}
+        anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}
+      >
+        {notice ? (
+          <Alert severity="success" variant="filled" onClose={() => setNotice(null)} sx={{ width: '100%' }}>
+            {notice}
+          </Alert>
+        ) : undefined}
+      </Snackbar>
     </>
   )
 }

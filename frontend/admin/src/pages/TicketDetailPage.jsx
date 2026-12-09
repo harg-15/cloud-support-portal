@@ -7,11 +7,16 @@ import Link from '@mui/material/Link'
 import Paper from '@mui/material/Paper'
 import Skeleton from '@mui/material/Skeleton'
 import Snackbar from '@mui/material/Snackbar'
+import Tooltip from '@mui/material/Tooltip'
 import Typography from '@mui/material/Typography'
 import ArrowBackIcon from '@mui/icons-material/ArrowBack'
+import DeleteOutlinedIcon from '@mui/icons-material/DeleteOutlined'
+import EditOutlinedIcon from '@mui/icons-material/EditOutlined'
 import { getTicket } from '../api/tickets.js'
 import AttachmentGallery from '../components/AttachmentGallery.jsx'
+import DeleteTicketDialog from '../components/DeleteTicketDialog.jsx'
 import DetailList from '../components/DetailList.jsx'
+import EditTicketDialog from '../components/EditTicketDialog.jsx'
 import PriorityChip from '../components/PriorityChip.jsx'
 import SectionCard from '../components/SectionCard.jsx'
 import StatusChanger from '../components/StatusChanger.jsx'
@@ -58,6 +63,8 @@ export default function TicketDetailPage() {
   const load = useCallback(() => getTicket(id), [id])
   const { data, error, retry, setData } = useRequest(load)
   const [toast, setToast] = useState(null)
+  const [dialog, setDialog] = useState(null) // 'edit' | 'delete' | null
+  const navigate = useNavigate()
 
   const ticket = data && String(data.id) === id ? data : null
 
@@ -77,6 +84,19 @@ export default function TicketDetailPage() {
     },
     [retry],
   )
+
+  const handleSaved = useCallback(
+    (updated) => {
+      setData(updated)
+      setDialog(null)
+      setToast({ severity: 'success', message: 'Ticket updated.' })
+    },
+    [setData],
+  )
+
+  const handleDeleted = useCallback(() => {
+    navigate('/tickets', { state: { notice: `Ticket ${data?.ticketNo ?? ''} deleted.` } })
+  }, [navigate, data])
 
   if (error?.status === 404) {
     return (
@@ -121,6 +141,7 @@ export default function TicketDetailPage() {
     )
   }
 
+  const closed = ticket.status === 'CLOSED'
   const ccList = ticket.ccEmails ? ticket.ccEmails.split(',').map((cc) => cc.trim()) : []
 
   return (
@@ -135,7 +156,32 @@ export default function TicketDetailPage() {
           <StatusChip status={ticket.status} size="medium" />
           <PriorityChip priority={ticket.priority} size="medium" suffix=" priority" />
         </Box>
-        <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
+        <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, mt: 1.5 }}>
+          <Tooltip title={closed ? "A closed ticket can't be edited" : ''}>
+            {/* span: a disabled button can't show a tooltip by itself */}
+            <span>
+              <Button
+                variant="outlined"
+                size="small"
+                startIcon={<EditOutlinedIcon />}
+                disabled={closed}
+                onClick={() => setDialog('edit')}
+              >
+                Edit
+              </Button>
+            </span>
+          </Tooltip>
+          <Button
+            variant="outlined"
+            size="small"
+            color="error"
+            startIcon={<DeleteOutlinedIcon />}
+            onClick={() => setDialog('delete')}
+          >
+            Delete
+          </Button>
+        </Box>
+        <Typography variant="body2" color="text.secondary" sx={{ mt: 1.5 }}>
           Created {formatDateTime(ticket.createdAt)}
           <Box component="span" sx={{ mx: 1 }} aria-hidden>
             ·
@@ -246,6 +292,17 @@ export default function TicketDetailPage() {
           </SectionCard>
         </Box>
       </Box>
+
+      {dialog === 'edit' && (
+        <EditTicketDialog ticket={ticket} open onClose={() => setDialog(null)} onSaved={handleSaved} />
+      )}
+      <DeleteTicketDialog
+        ticket={ticket}
+        open={dialog === 'delete'}
+        onClose={() => setDialog(null)}
+        onDeleted={handleDeleted}
+        onError={handleError}
+      />
 
       <Snackbar
         open={Boolean(toast)}
