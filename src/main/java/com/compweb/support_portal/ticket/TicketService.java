@@ -5,6 +5,7 @@ import com.compweb.support_portal.attachment.CheckedFile;
 import com.compweb.support_portal.attachment.TicketAttachment;
 import com.compweb.support_portal.ticket.dto.CreateTicketRequest;
 import com.compweb.support_portal.ticket.dto.TicketCreatedResponse;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
@@ -22,12 +23,14 @@ public class TicketService {
     private final SupportTicketRepository repository;
     private final TicketNumberGenerator numberGenerator;
     private final AttachmentStorage attachmentStorage;
+    private final ApplicationEventPublisher events;
 
     public TicketService(SupportTicketRepository repository, TicketNumberGenerator numberGenerator,
-                         AttachmentStorage attachmentStorage) {
+                         AttachmentStorage attachmentStorage, ApplicationEventPublisher events) {
         this.repository = repository;
         this.numberGenerator = numberGenerator;
         this.attachmentStorage = attachmentStorage;
+        this.events = events;
     }
 
     @Transactional
@@ -74,6 +77,11 @@ public class TicketService {
         }
 
         SupportTicket saved = repository.save(ticket);   // cascade saves the attachments too
+
+        // 4. Announce the new ticket. The email listener only runs once this transaction has
+        //    committed, so a ticket that rolls back never sends an email.
+        events.publishEvent(TicketCreatedEvent.from(saved));
+
         return new TicketCreatedResponse(saved.getTicketNo(), saved.getStatus(),
                 saved.getAttachments().size(), saved.getCreatedAt());
     }

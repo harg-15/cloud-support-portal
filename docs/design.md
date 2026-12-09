@@ -35,7 +35,7 @@ Admin App (React) ─────┘          │
 | Admin App | Internal website for the support team; reachable only from the company network; requires login |
 | Spring Boot API | All business logic: validation, ticket numbers, storage, emails. Both apps talk only to this API. |
 | PostgreSQL | Stores tickets, attachment details, comments and admin users |
-| SMTP mail server | Sends notification emails (MailHog in development) |
+| SMTP mail server | Sends notification emails (Mailpit in development) |
 
 ### Repository structure
 ```
@@ -221,7 +221,45 @@ customer should not wait for it, and a mail failure must never lose a ticket.
 | Logged in but not allowed | 403 |
 | Database unavailable | 500 "Please try again later"; error logged |
 | File storage fails | whole request rolled back; no ticket without its files |
-| Mail server unavailable | ticket still saved; failure logged and retried |
+| Mail server unavailable | ticket still saved; failure logged with the ticket number, not retried (section 6.4) |
+
+### 6.4 Email notifications
+Creating a ticket sends two emails: a confirmation to the customer (CC
+addresses copied) and a notification with every field to the support team.
+
+```
+TicketService.create ──► TicketCreatedEvent ──► (transaction commits)
+                                                      │
+                                    TicketEmailListener on a "mail-" thread
+                                                      │
+                                Thymeleaf template ──► SMTP ──► inbox
+```
+
+1. After saving the ticket, `TicketService` publishes a `TicketCreatedEvent`.
+   The event is a copy of plain values, never the JPA entity, because the
+   listener runs on another thread after the transaction has closed.
+2. The listener runs only **after the transaction commits**. A request that
+   fails and rolls back never sends an email for a ticket that doesn't exist.
+3. It runs **asynchronously** on a small pool reserved for mail (2–4 threads,
+   up to 500 waiting emails). The API answers without waiting for SMTP, and a
+   slow mail server can't use up the threads that serve requests.
+4. Each email is rendered from a Thymeleaf template
+   (`src/main/resources/templates/email/`). Templates only use `th:text`, so
+   anything the customer typed is HTML-escaped.
+5. Each email is sent separately, with 5-second connect, read and write timeouts.
+
+**When the mail server is down or rejects a message:** the ticket is already
+saved and the customer already has the ticket number. The failure is logged at
+ERROR with the ticket number and the reason (the customer's message is never
+logged), and the other email is still attempted. The email is not retried, so
+the support team can find the ticket in the admin app and contact the customer.
+If the pool's queue is ever full, further emails are dropped and logged rather
+than slowing down ticket creation. Automatic retries belong with the message
+queue in section 11.
+
+**Rationale for no retry yet:** a retry after a failure part-way through
+sending can deliver the same email twice. Doing it safely needs a stored outbox
+with delivery status, which is part of the planned message queue.
 
 ## 7. API
 
@@ -298,8 +336,9 @@ API, because the API can be called directly.
 ## 10. Configuration
 | Setting | Development | Production |
 |---|---|---|
-| Support team email | backoffice@compwebsol.in | cloud support address |
-| SMTP server | MailHog (local) | provided by CompWeb |
+| Support team email (`APP_BACKOFFICE_EMAIL`) | backoffice@example.com | cloud support address |
+| SMTP server (`MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD`) | Mailpit (local, http://localhost:8025) | provided by CompWeb |
+| Emails on/off (`APP_MAIL_ENABLED`) | on | on |
 | Max files per ticket | 5 | 5 |
 | Max total attachment size | 10 MB | 10 MB |
 | Database credentials | `.env` file | server environment variables |

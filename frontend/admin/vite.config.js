@@ -26,6 +26,9 @@ export default defineConfig({
   },
   test: {
     environment: 'jsdom',
+    // Fixed here so a local .env file can't change what the tests see. Tests that
+    // need the mock API plug in its adapter themselves (see src/test/renderApp.jsx).
+    env: { VITE_USE_MOCKS: 'false' },
     setupFiles: './src/test/setup.js',
     css: false,
   },

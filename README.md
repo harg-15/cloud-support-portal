@@ -7,9 +7,14 @@ Java 21, Spring Boot 4.2, PostgreSQL 17, Flyway, Docker Compose, React (Vite) + 
 
 ## Run Locally
 1. Copy `.env.example` to `.env` and fill in values
-2. Start the database: `docker compose up -d`
+2. Start the database and the mail catcher: `docker compose up -d`
 3. Run the app: `./mvnw spring-boot:run`
 4. App runs on http://localhost:8080
+
+### Emails
+Every new ticket sends a confirmation to the customer (CC addresses copied) and a notification to the support team (`APP_BACKOFFICE_EMAIL`). Locally, `docker compose up -d` also starts [Mailpit](https://mailpit.axllent.org/), which catches every email instead of delivering it. Open http://localhost:8025 to read them.
+
+The defaults already point at Mailpit (`localhost:1025`), so no mail settings are needed for local work. Set `APP_MAIL_ENABLED=false` to turn emails off. Tickets are saved either way, and a mail failure never fails the request.
 
 ### Frontend
 The Customer App (support request form) and the Admin App (support team console) are separate React apps in `frontend/`. With the backend running, start each one in its own terminal from the repository root:
@@ -19,7 +24,7 @@ cd frontend/customer && npm install && npm run dev   # http://localhost:5173
 cd frontend/admin && npm install && npm run dev      # http://localhost:5174
 ```
 
-The Admin App starts in mock mode, so it also works without the backend. See [frontend/README.md](frontend/README.md) for mock mode, tests, Docker images and configuration.
+The Admin App uses the real backend, so log in with the `ADMIN_EMAIL` / `ADMIN_PASSWORD` from your `.env`. To demo it without the backend, turn on mock mode; see [frontend/README.md](frontend/README.md) for mock mode, tests, Docker images and configuration.
 
 ## Environment Variables
 | Variable | Description |
@@ -32,6 +37,13 @@ The Admin App starts in mock mode, so it also works without the backend. See [fr
 | ADMIN_NAME | First admin's display name |
 | ADMIN_EMAIL | First admin's login email; the account is created on startup if missing |
 | ADMIN_PASSWORD | Its password; stored only as a BCrypt hash |
+| MAIL_HOST, MAIL_PORT | SMTP server; defaults `localhost` / `1025` (Mailpit) |
+| MAIL_USERNAME, MAIL_PASSWORD | SMTP login; empty for Mailpit |
+| MAIL_SMTP_AUTH, MAIL_STARTTLS | `true` for a real SMTP server (usually port 587); `false` for Mailpit |
+| APP_MAIL_FROM | Sender of every email, e.g. `CompWeb Support <no-reply@compwebsol.in>` |
+| APP_BACKOFFICE_EMAIL | Support team address that receives every new ticket |
+| APP_MAIL_ENABLED | `false` turns emails off (default `true`) |
+| APP_MAIL_TIME_ZONE | Time zone for dates in emails (default `Asia/Kolkata`) |
 
 ## Architecture
 _Coming soon_
