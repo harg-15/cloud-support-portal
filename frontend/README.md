@@ -97,7 +97,7 @@ docker build -t support-admin frontend/admin
 What nginx does in both images:
 
 - Serves the app and falls back to `index.html`, so deep links such as `/tickets/42` work.
-- Proxies `/api/` to `http://backend:8080`, where `backend` is the Compose service name of the Spring Boot app. The name is resolved per request, so nginx starts even before the backend is up.
+- Proxies API calls to `http://backend:8080`, where `backend` is the Compose service name of the Spring Boot app: only `POST /api/tickets` in the Customer App, all of `/api/` in the Admin App. The name is resolved per request, so nginx starts even before the backend is up.
 - Caches hashed files under `/assets/` for a year and never caches `index.html`.
 - Sends a Content-Security-Policy plus `X-Content-Type-Options`, `X-Frame-Options` and `Referrer-Policy` headers.
 - Customer image: allows uploads up to 11 MB (`client_max_body_size 11m`), matching the backend limit.
@@ -123,31 +123,17 @@ The cost: any script running on the page could read the token. So:
 
 Each tab has its own session, so opening the Admin App in a new tab means logging in again. Moving to `httpOnly` cookies is worth doing if the Admin App is ever exposed outside the company network.
 
-## Docker Compose example
+## Docker Compose
 
-`docker-compose.yml` doesn't build the backend as an image yet, so the frontend services aren't in it. Once the backend has a service named `backend`, these can be added under `services:`:
+Both apps are services in the root `docker-compose.yml` (profile `app`). From the repository root:
 
-```yaml
-# services:
-#   backend:
-#     build: .
-#     env_file: .env
-#     depends_on:
-#       - postgres
-#
-#   customer:
-#     build: ./frontend/customer
-#     ports:
-#       - "8081:80"          # public support form
-#     depends_on:
-#       - backend
-#
-#   admin:
-#     build: ./frontend/admin
-#     ports:
-#       - "127.0.0.1:8082:80" # only reachable from this machine; put it behind the VPN in production
-#     depends_on:
-#       - backend
+```bash
+docker compose --profile app up -d --build
 ```
 
-Both frontends proxy `/api/` to `http://backend:8080`, so the backend service must be named `backend` and listen on 8080.
+| App | URL | Reachable from |
+|---|---|---|
+| Customer App | http://localhost:8081 | any machine (public form) |
+| Admin App | http://localhost:8082 | this machine only (`127.0.0.1`) |
+
+Both nginx configs proxy to `http://backend:8080`, the API's Compose service name. The Customer App forwards only `POST /api/tickets`; every other `/api/` path gets a 404 there, so the admin API can't be reached through the public site.
