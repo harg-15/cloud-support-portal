@@ -189,7 +189,10 @@ class AuthApiIntegrationTest {
     @Test
     void tamperedTokenIs401() throws Exception {
         String token = AdminLogin.token(mockMvc);
-        String tampered = token.substring(0, token.length() - 2) + (token.endsWith("A") ? "BB" : "AA");
+        // Change the first signature character: the last one has bits base64url ignores
+        int signature = token.lastIndexOf('.') + 1;
+        char first = token.charAt(signature);
+        String tampered = token.substring(0, signature) + (first == 'A' ? 'B' : 'A') + token.substring(signature + 1);
 
         mockMvc.perform(get("/api/admin/dashboard/summary").with(bearer(tampered)))
                 .andExpect(status().isUnauthorized());
