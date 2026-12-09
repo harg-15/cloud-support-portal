@@ -5,6 +5,7 @@ import com.compweb.support_portal.admin.dto.ChangeStatusRequest;
 import com.compweb.support_portal.admin.dto.DashboardSummaryResponse;
 import com.compweb.support_portal.admin.dto.TicketDetailResponse;
 import com.compweb.support_portal.admin.dto.TicketSummaryResponse;
+import com.compweb.support_portal.admin.dto.UpdateTicketRequest;
 import com.compweb.support_portal.common.OpenApiConfig;
 import com.compweb.support_portal.common.PageResponse;
 import com.compweb.support_portal.ticket.Priority;
@@ -18,14 +19,18 @@ import org.springframework.data.web.PageableDefault;
 import org.springframework.http.CacheControl;
 import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.nio.charset.StandardCharsets;
@@ -71,6 +76,22 @@ public class AdminTicketController {
     @PatchMapping("/tickets/{id}/status")
     public TicketDetailResponse changeStatus(@PathVariable Long id, @Valid @RequestBody ChangeStatusRequest request) {
         return service.changeStatus(id, request.status());
+    }
+
+    /**
+     * PUT, not PATCH: the admin app sends every editable field, and the ticket takes exactly those
+     * values (an empty CC clears the CC list). Status has its own endpoint because it has rules.
+     */
+    @PutMapping("/tickets/{id}")
+    public TicketDetailResponse updateTicket(@PathVariable Long id, @Valid @RequestBody UpdateTicketRequest request) {
+        return service.updateTicket(id, request);
+    }
+
+    /** Soft delete. 204 No Content: it worked, and there's nothing to send back. */
+    @DeleteMapping("/tickets/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void deleteTicket(@PathVariable Long id) {
+        service.deleteTicket(id);
     }
 
     /**

@@ -29,8 +29,12 @@ import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.hamcrest.Matchers.containsString;
 import static com.compweb.support_portal.auth.AdminLogin.bearer;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -132,6 +136,151 @@ class AdminTicketApiIntegrationTest {
     void detailWithNonNumericIdIs400() throws Exception {
         perform(get("/api/admin/tickets/abc"))
                 .andExpect(status().isBadRequest());
+    }
+
+    // --- PUT /api/admin/tickets/{id} ---
+
+    /** A valid edit body: every editable field, with messy input the server must clean up. */
+    private static final String EDIT_JSON = """
+            {
+              "customerName": "  Rahul K. Sharma  ",
+              "email": "  Rahul.Sharma@Customer.com ",
+              "ccEmails": "Ops@Customer.com, ops@customer.com , it@customer.com",
+              "priority": "HIGH",
+              "complaintType": "REQUIREMENT",
+              "contactNo": " +91 9123456780 ",
+              "organizationName": "Customer Pvt. Ltd. (Pune)",
+              "cloudUsername": "cust456",
+              "serverNameOrIp": "10.0.0.15",
+              "subject": "  Need more storage  ",
+              "message": "Please add 100 GB.\\nThanks."
+            }
+            """;
+
+    private ResultActions editTicket(Long id, String json) throws Exception {
+        return perform(put("/api/admin/tickets/{id}", id)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(json));
+    }
+
+    @Test
+    void editReplacesFieldsCleansThemAndKeepsNumberAndStatus() throws Exception {
+        SupportTicket ticket = saveTicket("CW-20261203-0001", "Rahul Sharma", TicketStatus.IN_PROGRESS, Priority.LOW);
+
+        editTicket(ticket.getId(), EDIT_JSON)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.ticketNo").value("CW-20261203-0001"))
+                .andExpect(jsonPath("$.status").value("IN_PROGRESS"))
+                .andExpect(jsonPath("$.customerName").value("Rahul K. Sharma"))
+                .andExpect(jsonPath("$.email").value("rahul.sharma@customer.com"))
+                .andExpect(jsonPath("$.ccEmails").value("ops@customer.com,it@customer.com"))
+                .andExpect(jsonPath("$.priority").value("HIGH"))
+                .andExpect(jsonPath("$.complaintType").value("REQUIREMENT"))
+                .andExpect(jsonPath("$.contactNo").value("+91 9123456780"))
+                .andExpect(jsonPath("$.subject").value("Need more storage"))
+                .andExpect(jsonPath("$.message").value("Please add 100 GB.\nThanks."));
+
+        SupportTicket saved = tickets.findById(ticket.getId()).orElseThrow();
+        assertEquals("10.0.0.15", saved.getServerNameOrIp());
+        assertEquals(Priority.HIGH, saved.getPriority());
+    }
+
+    @Test
+    void editWithEmptyCcClearsTheCcList() throws Exception {
+        SupportTicket ticket = saveTicket("CW-20261203-0001", "Rahul Sharma");
+        ticket.setCcEmails("old@customer.com");
+        tickets.save(ticket);
+
+        editTicket(ticket.getId(), EDIT_JSON.replace("Ops@Customer.com, ops@customer.com , it@customer.com", ""))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.ccEmails").doesNotExist());
+
+        assertNull(tickets.findById(ticket.getId()).orElseThrow().getCcEmails());
+    }
+
+    @Test
+    void editWithInvalidFieldsIs400AndChangesNothing() throws Exception {
+        SupportTicket ticket = saveTicket("CW-20261203-0001", "Rahul Sharma");
+        String invalid = EDIT_JSON
+                .replace("  Rahul.Sharma@Customer.com ", "not-an-email")
+                .replace("  Need more storage  ", "");
+
+        editTicket(ticket.getId(), invalid)
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors.email").exists())
+                .andExpect(jsonPath("$.errors.subject").exists());
+
+        assertEquals("Rahul Sharma", tickets.findById(ticket.getId()).orElseThrow().getCustomerName());
+    }
+
+    @Test
+    void editOfClosedTicketIs409() throws Exception {
+        SupportTicket ticket = saveTicket("CW-20261203-0001", "Rahul Sharma", TicketStatus.CLOSED, Priority.LOW);
+
+        editTicket(ticket.getId(), EDIT_JSON)
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.title").value("Ticket is closed"))
+                .andExpect(jsonPath("$.detail").value("Ticket CW-20261203-0001 is closed and can't be edited"));
+
+        assertEquals("Rahul Sharma", tickets.findById(ticket.getId()).orElseThrow().getCustomerName());
+    }
+
+    @Test
+    void editOfUnknownTicketIs404() throws Exception {
+        editTicket(999L, EDIT_JSON)
+                .andExpect(status().isNotFound());
+    }
+
+    // --- DELETE /api/admin/tickets/{id} ---
+
+    @Test
+    void deleteHidesTheTicketEverywhereButKeepsTheRow() throws Exception {
+        SupportTicket deleted = saveTicket("CW-20261203-0001", "Rahul Sharma");
+        saveTicket("CW-20261203-0002", "Priya Nair");
+
+        perform(delete("/api/admin/tickets/{id}", deleted.getId()))
+                .andExpect(status().isNoContent());
+
+        perform(get("/api/admin/tickets/{id}", deleted.getId()))
+                .andExpect(status().isNotFound());
+        perform(get("/api/admin/tickets"))
+                .andExpect(jsonPath("$.page.totalElements").value(1))
+                .andExpect(jsonPath("$.content[0].ticketNo").value("CW-20261203-0002"));
+        perform(get("/api/admin/dashboard/summary"))
+                .andExpect(jsonPath("$.total").value(1));
+
+        // Soft delete: the row is still there, only marked
+        assertNotNull(tickets.findById(deleted.getId()).orElseThrow().getDeletedAt());
+    }
+
+    @Test
+    void deletingTwiceIs404() throws Exception {
+        SupportTicket ticket = saveTicket("CW-20261203-0001", "Rahul Sharma");
+
+        perform(delete("/api/admin/tickets/{id}", ticket.getId())).andExpect(status().isNoContent());
+        perform(delete("/api/admin/tickets/{id}", ticket.getId())).andExpect(status().isNotFound());
+    }
+
+    @Test
+    void deletedTicketCannotBeEdited() throws Exception {
+        SupportTicket ticket = saveTicket("CW-20261203-0001", "Rahul Sharma");
+        perform(delete("/api/admin/tickets/{id}", ticket.getId())).andExpect(status().isNoContent());
+
+        editTicket(ticket.getId(), EDIT_JSON)
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void editAndDeleteNeedALogin() throws Exception {
+        SupportTicket ticket = saveTicket("CW-20261203-0001", "Rahul Sharma");
+
+        mockMvc.perform(delete("/api/admin/tickets/{id}", ticket.getId()))
+                .andExpect(status().isUnauthorized());
+        mockMvc.perform(put("/api/admin/tickets/{id}", ticket.getId())
+                        .contentType(MediaType.APPLICATION_JSON).content(EDIT_JSON))
+                .andExpect(status().isUnauthorized());
+
+        assertNull(tickets.findById(ticket.getId()).orElseThrow().getDeletedAt());
     }
 
     // --- PATCH /api/admin/tickets/{id}/status ---

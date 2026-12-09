@@ -7,6 +7,7 @@ import com.compweb.support_portal.attachment.TicketAttachment;
 import com.compweb.support_portal.attachment.TicketAttachmentRepository;
 import com.compweb.support_portal.admin.dto.TicketDetailResponse;
 import com.compweb.support_portal.admin.dto.TicketSummaryResponse;
+import com.compweb.support_portal.admin.dto.UpdateTicketRequest;
 import com.compweb.support_portal.common.PageResponse;
 import com.compweb.support_portal.ticket.Priority;
 import com.compweb.support_portal.common.ApiException;
@@ -22,6 +23,8 @@ import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
+
+import java.time.Clock;
 
 import static com.compweb.support_portal.ticket.TicketSpecifications.hasPriority;
 import static com.compweb.support_portal.ticket.TicketSpecifications.hasStatus;
@@ -41,12 +44,14 @@ public class AdminTicketService {
     private final SupportTicketRepository tickets;
     private final TicketAttachmentRepository attachments;
     private final AttachmentStorage storage;
+    private final Clock clock;
 
     public AdminTicketService(SupportTicketRepository tickets, TicketAttachmentRepository attachments,
-                              AttachmentStorage storage) {
+                              AttachmentStorage storage, Clock clock) {
         this.tickets = tickets;
         this.attachments = attachments;
         this.storage = storage;
+        this.clock = clock;
     }
 
     public DashboardSummaryResponse getDashboardSummary() {
@@ -93,6 +98,34 @@ public class AdminTicketService {
         // Flushing now runs the UPDATE early, which also fills in the new updatedAt for the response.
         tickets.flush();
         return AdminTicketMapper.toDetail(ticket);
+    }
+
+    /**
+     * Replaces the editable fields of a ticket (design doc, section 5.3).
+     * A closed ticket is final, so editing it is a 409 like any other change to it.
+     */
+    @Transactional
+    public TicketDetailResponse updateTicket(Long id, UpdateTicketRequest request) {
+        SupportTicket ticket = requireTicket(id);
+        if (ticket.getStatus() == TicketStatus.CLOSED) {
+            throw ApiException.conflict("Ticket is closed",
+                    "Ticket %s is closed and can't be edited".formatted(ticket.getTicketNo()));
+        }
+        ticket.applyDetails(request);   // same cleaning as when the customer created it
+        tickets.flush();                // write now, so updatedAt in the response is the new one
+        return AdminTicketMapper.toDetail(ticket);
+    }
+
+    /**
+     * Soft delete: the row and its files stay (for audits, and so it can be restored), but
+     * deletedAt hides the ticket everywhere: the list, the dashboard counts, the detail page
+     * and attachment downloads all answer as if it doesn't exist. Deleting it again is a 404.
+     */
+    @Transactional
+    public void deleteTicket(Long id) {
+        SupportTicket ticket = requireTicket(id);
+        ticket.setDeletedAt(clock.instant());
+        log.info("Ticket {} soft-deleted", ticket.getTicketNo());
     }
 
     /** The file behind one attachment of a ticket. 404 if either doesn't exist or they don't belong together. */
