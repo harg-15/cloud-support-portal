@@ -1,5 +1,6 @@
 package com.compweb.support_portal.ticket;
 
+import com.compweb.support_portal.attachment.TicketAttachment;
 import jakarta.persistence.*;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -8,6 +9,8 @@ import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.UpdateTimestamp;
 
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
 
 @Entity                              // this class maps to a database table
 @Table(name = "support_ticket")      // ...this one
@@ -48,4 +51,12 @@ public class SupportTicket {
     private Instant updatedAt;
 
     private Instant deletedAt;
+
+    @OneToMany(mappedBy = "ticket", cascade = CascadeType.ALL, orphanRemoval = true)
+    private List<TicketAttachment> attachments = new ArrayList<>();
+
+    public void addAttachment(TicketAttachment attachment) {
+        attachments.add(attachment);
+        attachment.setTicket(this);
+    }
 }
