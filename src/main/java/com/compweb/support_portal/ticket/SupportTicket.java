@@ -12,7 +12,9 @@ import org.hibernate.annotations.UpdateTimestamp;
 
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
+import java.util.stream.Collectors;
 
 @Entity                              // this class maps to a database table
 @Table(name = "support_ticket")      // ...this one
@@ -68,5 +70,38 @@ public class SupportTicket {
     public void addAttachment(TicketAttachment attachment) {
         attachments.add(attachment);
         attachment.setTicket(this);
+    }
+
+    /**
+     * Copies the typed-in fields onto this ticket, cleaned the same way every time:
+     * trimmed, emails in lower case, the CC list without blanks or duplicates.
+     * Used when a customer creates a ticket and when an admin edits one.
+     * Never touches the ticket number, status, attachments or timestamps.
+     */
+    public void applyDetails(TicketDetails details) {
+        this.customerName = details.customerName().trim();
+        this.email = details.email().trim().toLowerCase();
+        this.ccEmails = normalizeEmails(details.ccEmails());
+        this.priority = details.priority();
+        this.complaintType = details.complaintType();
+        this.contactNo = details.contactNo().trim();
+        this.organizationName = details.organizationName().trim();
+        this.cloudUsername = details.cloudUsername().trim();
+        this.serverNameOrIp = details.serverNameOrIp().trim();
+        this.subject = details.subject().trim();
+        this.message = details.message();   // kept as typed: line breaks and spacing matter here
+    }
+
+    /** "A@x.com, b@y.com,,a@x.com" → "a@x.com,b@y.com"; empty → null. */
+    private static String normalizeEmails(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+        return Arrays.stream(raw.split(","))
+                .map(String::trim)
+                .filter(s -> !s.isEmpty())
+                .map(String::toLowerCase)
+                .distinct()
+                .collect(Collectors.joining(","));
     }
 }

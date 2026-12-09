@@ -3,6 +3,7 @@ package com.compweb.support_portal.ticket.dto;
 import com.compweb.support_portal.common.validation.ValidEmailList;
 import com.compweb.support_portal.ticket.ComplaintType;
 import com.compweb.support_portal.ticket.Priority;
+import com.compweb.support_portal.ticket.TicketDetails;
 import jakarta.validation.constraints.*;
 
 public record CreateTicketRequest(
@@ -18,4 +19,4 @@ public record CreateTicketRequest(
         @NotBlank @Size(max = 100) String serverNameOrIp,
         @NotBlank @Size(max = 200) String subject,
         @NotBlank @Size(max = 5000) String message
-) {}
+) implements TicketDetails {}

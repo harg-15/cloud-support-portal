@@ -13,9 +13,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 import org.springframework.web.multipart.MultipartFile;
 
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.List;
-import java.util.stream.Collectors;
 
 @Service
 public class TicketService {
@@ -40,17 +38,7 @@ public class TicketService {
 
         SupportTicket ticket = new SupportTicket();
         ticket.setTicketNo(numberGenerator.next());
-        ticket.setCustomerName(req.customerName().trim());
-        ticket.setEmail(req.email().trim().toLowerCase());
-        ticket.setCcEmails(normalizeEmails(req.ccEmails()));
-        ticket.setPriority(req.priority());
-        ticket.setComplaintType(req.complaintType());
-        ticket.setContactNo(req.contactNo().trim());
-        ticket.setOrganizationName(req.organizationName().trim());
-        ticket.setCloudUsername(req.cloudUsername().trim());
-        ticket.setServerNameOrIp(req.serverNameOrIp().trim());
-        ticket.setSubject(req.subject().trim());
-        ticket.setMessage(req.message());
+        ticket.applyDetails(req);   // copies and cleans the typed-in fields
 
         // 2. If the transaction does NOT commit, delete the files we wrote
         List<String> storedNames = new ArrayList<>();
@@ -84,18 +72,5 @@ public class TicketService {
 
         return new TicketCreatedResponse(saved.getTicketNo(), saved.getStatus(),
                 saved.getAttachments().size(), saved.getCreatedAt());
-    }
-
-    // " A@x.com , b@y.com,a@x.com " → "a@x.com,b@y.com"
-    private static String normalizeEmails(String raw) {
-        if (raw == null || raw.isBlank()) {
-            return null;
-        }
-        return Arrays.stream(raw.split(","))
-                .map(String::trim)
-                .filter(s -> !s.isEmpty())
-                .map(String::toLowerCase)
-                .distinct()
-                .collect(Collectors.joining(","));
     }
 }
