@@ -198,9 +198,14 @@ Invalid transitions are rejected with HTTP 409 Conflict.
 Admins may edit: priority, complaint type, subject, contact number,
 server name/IP.
 
-Never editable: ticket number, customer email, original message, created date.
-These form the record of the customer's original request; corrections are
-added as internal notes.
+Never editable: ticket number, customer name, email and CC list, organization,
+cloud username, original message, created date. These form the record of the
+customer's original request; corrections are added as internal notes. A closed
+ticket can't be edited at all (409).
+
+Deleting a ticket is a soft delete: `deleted_at` is set and the ticket disappears
+from the list, dashboard, detail page and downloads, but the row and its files
+are kept for audit and recovery.
 
 ### 5.3 Ticket numbers
 Format: CW-YYYYMMDD-XXXX, where XXXX restarts at 0001 each day.
@@ -292,14 +297,14 @@ with delivery status, which is part of the planned message queue.
 | GET | /api/admin/dashboard/summary | Admin | Ticket counts by status | Done |
 | GET | /api/admin/tickets | Admin | List with page, size, search, status, priority | Done |
 | GET | /api/admin/tickets/{id} | Admin | Ticket details | Done |
-| PATCH | /api/admin/tickets/{id} | Admin | Edit allowed fields | Planned |
+| PUT | /api/admin/tickets/{id} | Admin | Edit priority, complaint type, subject, contact number, server name/IP (section 5.2); 409 if closed | Done |
 | PATCH | /api/admin/tickets/{id}/status | Admin | Change status | Done |
-| DELETE | /api/admin/tickets/{id} | Admin | Soft delete | Planned |
+| DELETE | /api/admin/tickets/{id} | Admin | Soft delete (204); hidden from list, dashboard and detail | Done |
 | GET | /api/admin/tickets/{id}/attachments/{attachmentId} | Admin | View or download a file | Done |
 | GET | /api/admin/tickets/{id}/comments | Admin | List notes and replies | Planned |
 | POST | /api/admin/tickets/{id}/comments | Admin | Add a note or reply | Planned |
 
-"Planned" endpoints (editing, soft delete, notes and replies) are part of the agreed
+"Planned" endpoints (notes and replies) are part of the agreed
 scope and come next; the `ticket_comment` table (4.3) is created together with them.
 
 Interactive API documentation is available through Swagger UI. Use the
