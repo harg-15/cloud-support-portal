@@ -1,12 +1,20 @@
 import { useCallback, useEffect, useState } from 'react'
 import { parseApiError } from '../api/errors.js'
 
+// How often list pages pick up new and changed tickets
+export const AUTO_REFRESH_MS = 10_000
+
 /**
  * Runs `load` (memoise it with useCallback) and re-runs it when it changes or
  * on retry(). Data from the previous run stays available while loading.
+ *
+ * With `refreshEvery` (ms) it also reloads in the background while the tab is
+ * visible, and once more when the tab comes back. Background reloads don't
+ * set `loading`, so the page updates in place.
  */
-export default function useRequest(load) {
+export default function useRequest(load, { refreshEvery } = {}) {
   const [attempt, setAttempt] = useState(0)
+  const [refresh, setRefresh] = useState(0)
   const [result, setResult] = useState({ load: null, attempt: -1, data: undefined, error: null })
 
   useEffect(() => {
@@ -24,7 +32,21 @@ export default function useRequest(load) {
     return () => {
       active = false
     }
-  }, [load, attempt])
+  }, [load, attempt, refresh])
+
+  useEffect(() => {
+    if (!refreshEvery) return undefined
+
+    const reload = () => {
+      if (document.visibilityState === 'visible') setRefresh((n) => n + 1)
+    }
+    const timer = setInterval(reload, refreshEvery)
+    document.addEventListener('visibilitychange', reload)
+    return () => {
+      clearInterval(timer)
+      document.removeEventListener('visibilitychange', reload)
+    }
+  }, [refreshEvery])
 
   const loading = result.load !== load || result.attempt !== attempt
   const retry = useCallback(() => setAttempt((n) => n + 1), [])
