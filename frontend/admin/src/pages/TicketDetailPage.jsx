@@ -21,6 +21,7 @@ import PriorityChip from '../components/PriorityChip.jsx'
 import SectionCard from '../components/SectionCard.jsx'
 import StatusChanger from '../components/StatusChanger.jsx'
 import StatusChip from '../components/StatusChip.jsx'
+import TicketComments from '../components/TicketComments.jsx'
 import useRequest from '../hooks/useRequest.js'
 import { formatDateTime } from '../utils/format.js'
 import { COMPLAINT_TYPES, statusLabel } from '../utils/labels.js'
@@ -93,6 +94,8 @@ export default function TicketDetailPage() {
     },
     [setData],
   )
+
+  const handleCommentAdded = useCallback((message) => setToast({ severity: 'success', message }), [])
 
   const handleDeleted = useCallback(() => {
     navigate('/tickets', { state: { notice: `Ticket ${data?.ticketNo ?? ''} deleted.` } })
@@ -229,6 +232,8 @@ export default function TicketDetailPage() {
           <SectionCard title={`Attachments (${ticket.attachments.length})`}>
             <AttachmentGallery key={ticket.id} ticketId={ticket.id} attachments={ticket.attachments} />
           </SectionCard>
+
+          <TicketComments key={ticket.id} ticket={ticket} onAdded={handleCommentAdded} onError={handleError} />
         </Box>
 
         <SectionCard title="Status" sx={{ gridArea: 'status' }}>
