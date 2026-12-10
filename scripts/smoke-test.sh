@@ -7,6 +7,7 @@
 #   2. the public site refuses everything except that one call (admin API, login)
 #   3. an admin logs in through the Admin App and finds the ticket and its screenshot
 #   4. both emails arrive in Mailpit
+#   5. the admin adds an internal note and a reply, and only the reply is emailed
 #
 # Usage: ADMIN_EMAIL=... ADMIN_PASSWORD=... scripts/smoke-test.sh
 set -euo pipefail
@@ -104,6 +105,26 @@ for _ in $(seq 1 30); do
 done
 [ "$COUNT" -ge 2 ] || fail "expected 2 emails for $TICKET_NO in Mailpit, found $COUNT"
 pass "customer and back-office emails arrived in Mailpit"
+
+# --- 5. A note stays inside, a reply is emailed to the customer ---
+for body in '{"type": "INTERNAL_NOTE", "body": "Smoke test note"}' '{"type": "CUSTOMER_REPLY", "body": "Smoke test reply"}'; do
+  code=$(status -X POST "$ADMIN/api/admin/tickets/$ID/comments" -H "Authorization: Bearer $TOKEN" \
+    -H 'Content-Type: application/json' -d "$body")
+  [ "$code" = "201" ] || fail "add comment: expected 201, got $code: $(cat /tmp/body)"
+done
+code=$(status "$ADMIN/api/admin/tickets/$ID/comments" -H "Authorization: Bearer $TOKEN")
+[ "$code" = "200" ] || fail "list comments: expected 200, got $code"
+[ "$(jq -r '[.[].type] | join(",")' /tmp/body)" = "INTERNAL_NOTE,CUSTOMER_REPLY" ] \
+  || fail "unexpected comments: $(cat /tmp/body)"
+
+for _ in $(seq 1 30); do
+  REPLIES=$(curl -s "$MAILPIT/api/v1/messages" \
+    | jq --arg s "[$TICKET_NO] Reply to your request" '[.messages[]? | select(.Subject | startswith($s))] | length')
+  [ "$REPLIES" -ge 1 ] && break
+  sleep 1
+done
+[ "$REPLIES" = "1" ] || fail "expected 1 reply email for $TICKET_NO in Mailpit, found $REPLIES"
+pass "note saved, reply saved and emailed to the customer"
 
 rm -rf "$WORK"
 echo "Smoke test passed."
