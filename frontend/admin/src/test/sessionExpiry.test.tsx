@@ -2,11 +2,11 @@ import { useEffect, useState } from 'react'
 import { render, screen } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import client from '../api/client.js'
-import mockAdapter from '../api/mock.js'
-import AuthProvider from '../auth/AuthProvider.jsx'
-import RequireAuth from '../auth/RequireAuth.jsx'
-import LoginPage from '../pages/LoginPage.jsx'
+import client from '../api/client.ts'
+import mockAdapter from '../api/mock.ts'
+import AuthProvider from '../auth/AuthProvider.tsx'
+import RequireAuth from '../auth/RequireAuth.tsx'
+import LoginPage from '../pages/LoginPage.tsx'
 
 function Dashboard() {
   const [state, setState] = useState('loading')

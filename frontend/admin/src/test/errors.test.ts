@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { parseApiError } from '../api/errors.js'
+import { parseApiError } from '../api/errors.ts'
 
 describe('parseApiError', () => {
   it('reads problem details', () => {

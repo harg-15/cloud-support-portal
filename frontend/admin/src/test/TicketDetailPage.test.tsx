@@ -1,15 +1,16 @@
 import { screen, within } from '@testing-library/react'
-import userEvent from '@testing-library/user-event'
+import userEvent, { type UserEvent } from '@testing-library/user-event'
 import { beforeEach, describe, expect, it } from 'vitest'
-import { getTicket, listTickets, updateTicketStatus } from '../api/tickets.js'
-import { renderApp, resetApp } from './renderApp.jsx'
+import { getTicket, listTickets, updateTicketStatus } from '../api/tickets.ts'
+import type { TicketStatus } from '../types.ts'
+import { renderApp, resetApp } from './renderApp.tsx'
 
-async function firstTicketWith(status) {
+async function firstTicketWith(status: TicketStatus) {
   const { content } = await listTickets({ status, size: 1 })
   return content[0]
 }
 
-async function changeStatus(user, label) {
+async function changeStatus(user: UserEvent, label: string) {
   await user.click(await screen.findByRole('combobox', { name: /change status to/i }))
   await user.click(within(screen.getByRole('listbox')).getByRole('option', { name: label }))
   await user.click(screen.getByRole('button', { name: 'Update' }))
@@ -134,11 +135,41 @@ describe('ticket detail', () => {
 
   it('loads attachments for preview and download', async () => {
     const { content } = await listTickets({ size: 100 })
-    const withFiles = content.find((t) => t.attachmentCount > 0)
+    const withFiles = content.find((t) => t.attachmentCount > 0)!
     renderApp(`/tickets/${withFiles.id}`)
 
     const buttons = await screen.findAllByRole('button', { name: /^download /i })
     expect(buttons).toHaveLength(withFiles.attachmentCount)
     expect(await screen.findAllByRole('button', { name: /^preview /i })).toHaveLength(withFiles.attachmentCount)
+  })
+})
+
+describe('attachment lightbox', () => {
+  beforeEach(() => resetApp())
+
+  it('steps through the screenshots with buttons and arrow keys', async () => {
+    const user = userEvent.setup()
+    const { content } = await listTickets({ size: 100 })
+    const ticket = await getTicket(content.find((t) => t.attachmentCount > 1)!.id)
+    const [first, second] = ticket.attachments
+    renderApp(`/tickets/${ticket.id}`)
+
+    await user.click(await screen.findByRole('button', { name: `Preview ${first.originalFileName}` }))
+    const dialog = await screen.findByRole('dialog', { name: first.originalFileName })
+    expect(within(dialog).getByText(new RegExp(`^1 of ${ticket.attachments.length},`))).toBeInTheDocument()
+    expect(await within(dialog).findByRole('img', { name: first.originalFileName })).toBeInTheDocument()
+
+    await user.click(within(dialog).getByRole('button', { name: 'Next attachment' }))
+    expect(await screen.findByRole('dialog', { name: second.originalFileName })).toBeInTheDocument()
+
+    await user.keyboard('{ArrowLeft}')
+    expect(await screen.findByRole('dialog', { name: first.originalFileName })).toBeInTheDocument()
+
+    await user.keyboard('{ArrowLeft}')
+    const last = ticket.attachments.at(-1)!
+    expect(await screen.findByRole('dialog', { name: last.originalFileName })).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Close preview' }))
+    expect(await screen.findByRole('heading', { name: ticket.ticketNo })).toBeInTheDocument()
   })
 })

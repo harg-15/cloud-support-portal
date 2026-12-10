@@ -1,15 +1,16 @@
 import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it } from 'vitest'
-import { listComments, listTickets, updateTicketStatus } from '../api/tickets.js'
-import { renderApp, resetApp } from './renderApp.jsx'
+import { listComments, listTickets, updateTicketStatus } from '../api/tickets.ts'
+import type { TicketStatus } from '../types.ts'
+import { renderApp, resetApp } from './renderApp.tsx'
 
-async function firstTicketWith(status) {
+async function firstTicketWith(status: TicketStatus) {
   const { content } = await listTickets({ status, size: 1 })
   return content[0]
 }
 
-async function openTicket(status) {
+async function openTicket(status: TicketStatus) {
   const ticket = await firstTicketWith(status)
   renderApp(`/tickets/${ticket.id}`)
   await screen.findByRole('heading', { name: ticket.ticketNo })

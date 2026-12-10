@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { safeRedirect } from '../utils/safeRedirect.js'
+import { safeRedirect } from '../utils/safeRedirect.ts'
 
 describe('safeRedirect', () => {
   it.each([

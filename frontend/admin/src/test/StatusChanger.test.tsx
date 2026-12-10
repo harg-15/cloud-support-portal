@@ -1,16 +1,41 @@
 import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
-import StatusChanger from '../components/StatusChanger.jsx'
+import type { Ticket } from '../types.ts'
+import StatusChanger from '../components/StatusChanger.tsx'
 
-vi.mock('../api/tickets.js', () => ({ updateTicketStatus: vi.fn() }))
+vi.mock('../api/tickets.ts', () => ({ updateTicketStatus: vi.fn() }))
+
+function makeTicket(overrides: Partial<Ticket>): Ticket {
+  return {
+    id: 1,
+    ticketNo: 'CW-20261203-0001',
+    customerName: 'Rahul Sharma',
+    email: 'rahul@customer.com',
+    ccEmails: null,
+    contactNo: '+91 9876543210',
+    organizationName: 'Acme Infra',
+    cloudUsername: 'acme-prod',
+    serverNameOrIp: 'srv-cx-01',
+    complaintType: 'COMPLAINT',
+    priority: 'HIGH',
+    subject: 'Server is slow',
+    message: 'CPU at 100%.',
+    status: 'OPEN',
+    createdAt: '2026-12-03T09:15:00Z',
+    updatedAt: '2026-12-03T09:15:00Z',
+    attachments: [],
+    allowedNextStatuses: [],
+    ...overrides,
+  }
+}
 
 describe('StatusChanger', () => {
   it('offers only the allowed next statuses', async () => {
     const user = userEvent.setup()
     render(
       <StatusChanger
-        ticket={{ id: 1, status: 'OPEN', allowedNextStatuses: ['IN_PROGRESS', 'CLOSED'] }}
+        ticket={makeTicket({ status: 'OPEN', allowedNextStatuses: ['IN_PROGRESS', 'CLOSED'] })}
         onChanged={() => {}}
         onError={() => {}}
       />,
@@ -24,7 +49,7 @@ describe('StatusChanger', () => {
   it('says the ticket is closed when nothing is allowed', () => {
     render(
       <StatusChanger
-        ticket={{ id: 1, status: 'CLOSED', allowedNextStatuses: [] }}
+        ticket={makeTicket({ status: 'CLOSED', allowedNextStatuses: [] })}
         onChanged={() => {}}
         onError={() => {}}
       />,
@@ -36,7 +61,7 @@ describe('StatusChanger', () => {
   it('keeps Update disabled until a status is picked', () => {
     render(
       <StatusChanger
-        ticket={{ id: 1, status: 'IN_PROGRESS', allowedNextStatuses: ['RESOLVED'] }}
+        ticket={makeTicket({ status: 'IN_PROGRESS', allowedNextStatuses: ['RESOLVED'] })}
         onChanged={() => {}}
         onError={() => {}}
       />,

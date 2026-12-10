@@ -2,19 +2,19 @@ import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
 import { describe, expect, it, vi } from 'vitest'
-import { login } from '../api/auth.js'
-import AuthProvider from '../auth/AuthProvider.jsx'
-import RequireAuth from '../auth/RequireAuth.jsx'
-import LoginPage from '../pages/LoginPage.jsx'
+import { login } from '../api/auth.ts'
+import AuthProvider from '../auth/AuthProvider.tsx'
+import RequireAuth from '../auth/RequireAuth.tsx'
+import LoginPage from '../pages/LoginPage.tsx'
 
-vi.mock('../api/auth.js', () => ({ login: vi.fn() }))
+vi.mock('../api/auth.ts', () => ({ login: vi.fn() }))
 
 function CurrentLocation() {
   const location = useLocation()
   return <p>Tickets page at {location.pathname + location.search}</p>
 }
 
-function renderAt(path) {
+function renderAt(path: string) {
   return render(
     <MemoryRouter initialEntries={[path]}>
       <AuthProvider>
