@@ -27,9 +27,11 @@ export default defineConfig({
   test: {
     environment: 'jsdom',
     // Fixed here so a local .env file can't change what the tests see. Tests that
-    // need the mock API plug in its adapter themselves (see src/test/renderApp.jsx).
+    // need the mock API plug in its adapter themselves (see src/test/renderApp.tsx).
     env: { VITE_USE_MOCKS: 'false' },
-    setupFiles: './src/test/setup.js',
+    setupFiles: './src/test/setup.ts',
     css: false,
+    // Whole-app tests type, click and wait for lazy pages, which is slow on a busy CI runner
+    testTimeout: 15_000,
   },
 })

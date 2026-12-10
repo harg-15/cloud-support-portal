@@ -1,7 +1,8 @@
+import type { ReactNode } from 'react'
 import { Navigate, useLocation } from 'react-router-dom'
-import { useAuth } from './AuthContext.js'
+import { useAuth } from './AuthContext.ts'
 
-export default function RequireAuth({ children }) {
+export default function RequireAuth({ children }: { children: ReactNode }) {
   const { token, endedBy } = useAuth()
   const location = useLocation()
 

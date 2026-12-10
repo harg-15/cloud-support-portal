@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
-import { parseApiError } from '../api/errors.js'
+import { parseApiError } from '../api/errors.ts'
+import type { ApiProblem } from '../types.ts'
 
 // How often list pages pick up new and changed tickets
 export const AUTO_REFRESH_MS = 10_000
@@ -12,10 +13,17 @@ export const AUTO_REFRESH_MS = 10_000
  * visible, and once more when the tab comes back. Background reloads don't
  * set `loading`, so the page updates in place.
  */
-export default function useRequest(load, { refreshEvery } = {}) {
+interface Result<T> {
+  load: (() => Promise<T>) | null
+  attempt: number
+  data: T | undefined
+  error: ApiProblem | null
+}
+
+export default function useRequest<T>(load: () => Promise<T>, { refreshEvery }: { refreshEvery?: number } = {}) {
   const [attempt, setAttempt] = useState(0)
   const [refresh, setRefresh] = useState(0)
-  const [result, setResult] = useState({ load: null, attempt: -1, data: undefined, error: null })
+  const [result, setResult] = useState<Result<T>>({ load: null, attempt: -1, data: undefined, error: null })
 
   useEffect(() => {
     let active = true
@@ -51,7 +59,7 @@ export default function useRequest(load, { refreshEvery } = {}) {
   const loading = result.load !== load || result.attempt !== attempt
   const retry = useCallback(() => setAttempt((n) => n + 1), [])
   const setData = useCallback(
-    (data) => setResult((previous) => ({ ...previous, data })),
+    (data: T) => setResult((previous) => ({ ...previous, data })),
     [],
   )
 

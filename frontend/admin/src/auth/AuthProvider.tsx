@@ -1,12 +1,16 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
-import { login as requestLogin } from '../api/auth.js'
-import { onSessionExpired } from '../api/client.js'
-import { AuthContext } from './AuthContext.js'
-import { clearSession, loadSession, saveSession } from './session.js'
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { login as requestLogin } from '../api/auth.ts'
+import { onSessionExpired } from '../api/client.ts'
+import { AuthContext, type Auth } from './AuthContext.ts'
+import type { Session } from '../types.ts'
+import { clearSession, loadSession, saveSession } from './session.ts'
 
-export default function AuthProvider({ children }) {
+export default function AuthProvider({ children }: { children: ReactNode }) {
   // endedBy tells RequireAuth whether to say "your session expired" on the login page
-  const [state, setState] = useState(() => ({ session: loadSession(), endedBy: null }))
+  const [state, setState] = useState<{ session: Session | null; endedBy: Auth['endedBy'] }>(() => ({
+    session: loadSession(),
+    endedBy: null,
+  }))
   const { session, endedBy } = state
 
   const expire = useCallback(() => {
@@ -27,7 +31,7 @@ export default function AuthProvider({ children }) {
     return () => clearTimeout(timer)
   }, [session, expire])
 
-  const login = useCallback(async (email, password) => {
+  const login = useCallback(async (email: string, password: string) => {
     const response = await requestLogin(email, password)
     setState({ session: saveSession(response), endedBy: null })
   }, [])
@@ -37,7 +41,7 @@ export default function AuthProvider({ children }) {
     setState({ session: null, endedBy: 'logout' })
   }, [])
 
-  const value = useMemo(
+  const value = useMemo<Auth>(
     () => ({
       token: session?.token ?? null,
       admin: session?.admin ?? null,

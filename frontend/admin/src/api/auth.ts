@@ -1,6 +1,7 @@
-import client from './client.js'
+import type { LoginResponse } from '../types.ts'
+import client from './client.ts'
 
-export async function login(email, password) {
-  const { data } = await client.post('/auth/login', { email, password })
+export async function login(email: string, password: string): Promise<LoginResponse> {
+  const { data } = await client.post<LoginResponse>('/auth/login', { email, password })
   return data
 }

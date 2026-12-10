@@ -1,16 +1,16 @@
 import { lazy, Suspense } from 'react'
 import { Navigate, Route, Routes } from 'react-router-dom'
 import LinearProgress from '@mui/material/LinearProgress'
-import AuthProvider from './auth/AuthProvider.jsx'
-import RequireAuth from './auth/RequireAuth.jsx'
-import AdminLayout from './components/AdminLayout.jsx'
-import DashboardPage from './pages/DashboardPage.jsx'
-import LoginPage from './pages/LoginPage.jsx'
-import NotFoundPage from './pages/NotFoundPage.jsx'
+import AuthProvider from './auth/AuthProvider.tsx'
+import RequireAuth from './auth/RequireAuth.tsx'
+import AdminLayout from './components/AdminLayout.tsx'
+import DashboardPage from './pages/DashboardPage.tsx'
+import LoginPage from './pages/LoginPage.tsx'
+import NotFoundPage from './pages/NotFoundPage.tsx'
 
 // The ticket pages pull in the DataGrid, so they load on first visit
-const TicketsPage = lazy(() => import('./pages/TicketsPage.jsx'))
-const TicketDetailPage = lazy(() => import('./pages/TicketDetailPage.jsx'))
+const TicketsPage = lazy(() => import('./pages/TicketsPage.tsx'))
+const TicketDetailPage = lazy(() => import('./pages/TicketDetailPage.tsx'))
 
 export default function App() {
   return (

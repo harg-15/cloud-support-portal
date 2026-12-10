@@ -1,4 +1,5 @@
-import { pngSize } from './mock-images.js'
+import type { CommentType, ComplaintType, Priority, TicketStatus } from '../types.ts'
+import { pngSize, type Rgb } from './mock-images.ts'
 
 // All people and companies below are made up.
 const FIRST_NAMES = [
@@ -10,7 +11,7 @@ const LAST_NAMES = [
   'Sharma', 'Verma', 'Iyer', 'Nair', 'Reddy', 'Patel', 'Gupta', 'Menon', 'Kulkarni', 'Joshi',
   'Rao', 'Banerjee', 'Singh', 'Agarwal', 'Desai', 'Pillai', 'Bhat', 'Mehta', 'Kapoor', 'Saxena',
 ]
-const ORGANIZATIONS = [
+const ORGANIZATIONS: [string, string, string][] = [
   ['Sahyadri Logistics', 'sahyadri-logistics.example.in', 'sahyadri'],
   ['Kaveri Textiles', 'kaveritex.example.in', 'kaveri'],
   ['Nilgiri Health Labs', 'nilgirilabs.example.in', 'nilgiri'],
@@ -133,7 +134,7 @@ const REQUESTS = [
   },
 ]
 
-const ACCENTS = [
+const ACCENTS: Rgb[] = [
   [30, 58, 138],
   [22, 163, 74],
   [194, 65, 12],
@@ -143,7 +144,50 @@ const ACCENTS = [
 
 const DAY = 24 * 60 * 60 * 1000
 
-function random(seed) {
+export interface MockAttachment {
+  id: number
+  originalFileName: string
+  contentType: string
+  sizeBytes: number
+  image: { width: number; height: number; accent: Rgb; seed: number }
+}
+
+export interface MockTicket {
+  id: number
+  ticketNo: string
+  customerName: string
+  email: string
+  ccEmails: string | null
+  priority: Priority
+  complaintType: ComplaintType
+  contactNo: string
+  organizationName: string
+  cloudUsername: string
+  serverNameOrIp: string
+  subject: string
+  message: string
+  status: TicketStatus
+  createdAt: string
+  updatedAt: string
+  attachments: MockAttachment[]
+}
+
+export interface MockComment {
+  id: number
+  ticketId: number
+  type: CommentType
+  body: string
+  authorName: string
+  createdAt: string
+}
+
+export interface MockData {
+  admin: { id: number; name: string; email: string; password: string }
+  tickets: MockTicket[]
+  comments: MockComment[]
+}
+
+function random(seed: number) {
   let state = seed
   return () => {
     state = (state + 0x6d2b79f5) | 0
@@ -153,14 +197,14 @@ function random(seed) {
   }
 }
 
-function pad(value, length = 2) {
+function pad(value: number, length = 2) {
   return String(value).padStart(length, '0')
 }
 
-export function createSeedData(now = Date.now(), count = 60) {
+export function createSeedData(now = Date.now(), count = 60): MockData {
   const rand = random(20261203)
-  const pick = (list) => list[Math.floor(rand() * list.length)]
-  const chance = (p) => rand() < p
+  const pick = <T,>(list: readonly T[]): T => list[Math.floor(rand() * list.length)]
+  const chance = (p: number) => rand() < p
 
   const drafts = Array.from({ length: count }, (_, index) => {
     // A few tickets from today, the rest spread over the last six weeks
@@ -170,12 +214,12 @@ export function createSeedData(now = Date.now(), count = 60) {
     if (created.getTime() > now) created.setTime(now - Math.floor(rand() * 3600_000))
     return { created, daysAgo }
   })
-  drafts.sort((a, b) => a.created - b.created)
+  drafts.sort((a, b) => a.created.getTime() - b.created.getTime())
 
-  const perDay = new Map()
+  const perDay = new Map<string, number>()
   let attachmentId = 1
 
-  const tickets = drafts.map(({ created, daysAgo }, index) => {
+  const tickets: MockTicket[] = drafts.map(({ created, daysAgo }, index) => {
     const first = pick(FIRST_NAMES)
     const last = pick(LAST_NAMES)
     const [organizationName, domain, slug] = pick(ORGANIZATIONS)
@@ -185,10 +229,10 @@ export function createSeedData(now = Date.now(), count = 60) {
     const sequence = (perDay.get(day) ?? 0) + 1
     perDay.set(day, sequence)
 
-    let status
+    let status: TicketStatus
     if (daysAgo <= 1) status = chance(0.7) ? 'OPEN' : 'IN_PROGRESS'
-    else if (daysAgo <= 10) status = pick(['OPEN', 'IN_PROGRESS', 'IN_PROGRESS', 'RESOLVED'])
-    else status = pick(['RESOLVED', 'RESOLVED', 'CLOSED', 'IN_PROGRESS', 'OPEN'])
+    else if (daysAgo <= 10) status = pick<TicketStatus>(['OPEN', 'IN_PROGRESS', 'IN_PROGRESS', 'RESOLVED'])
+    else status = pick<TicketStatus>(['RESOLVED', 'RESOLVED', 'CLOSED', 'IN_PROGRESS', 'OPEN'])
 
     const sinceCreated = Math.min(now - created.getTime(), 30 * 3600_000)
     const updated =
@@ -199,7 +243,7 @@ export function createSeedData(now = Date.now(), count = 60) {
       : null
 
     const files = request.files.length && chance(0.75) ? request.files : []
-    const attachments = files.map((originalFileName, i) => {
+    const attachments = files.map((originalFileName: string, i: number) => {
       const width = 360 + ((index * 37 + i * 53) % 5) * 40
       const height = 220 + ((index * 17 + i * 29) % 4) * 30
       return {
@@ -221,8 +265,8 @@ export function createSeedData(now = Date.now(), count = 60) {
       customerName: `${first} ${last}`,
       email: `${first}.${last}@${domain}`.toLowerCase(),
       ccEmails: cc,
-      priority: pick(['LOW', 'MEDIUM', 'MEDIUM', 'HIGH']),
-      complaintType: request.type,
+      priority: pick<Priority>(['LOW', 'MEDIUM', 'MEDIUM', 'HIGH']),
+      complaintType: request.type as ComplaintType,
       contactNo: `+91 ${phone.slice(0, 5)} ${phone.slice(5)}`,
       organizationName,
       cloudUsername: `${slug}-${pick(['prod', 'admin', 'ops'])}`,
@@ -254,7 +298,7 @@ const NOTES = [
   'Needs a change window. Proposed tonight after 10 PM, waiting for the customer to confirm.',
 ]
 
-function replyText(name, kind) {
+function replyText(name: string, kind: 'first' | 'fixed') {
   const body =
     kind === 'first'
       ? 'Thank you for the details. We are looking into this and will update you shortly.'
@@ -263,17 +307,17 @@ function replyText(name, kind) {
 }
 
 // Its own random sequence, so adding comments doesn't change the generated tickets
-function createComments(tickets) {
+function createComments(tickets: MockTicket[]) {
   const rand = random(20261210)
-  const pick = (list) => list[Math.floor(rand() * list.length)]
-  const comments = []
+  const pick = <T,>(list: readonly T[]): T => list[Math.floor(rand() * list.length)]
+  const comments: MockComment[] = []
 
   for (const ticket of tickets) {
     if (ticket.status === 'OPEN') continue
     const start = new Date(ticket.createdAt).getTime()
     const end = new Date(ticket.updatedAt).getTime()
-    const at = (share) => new Date(start + (end - start) * share).toISOString()
-    const add = (type, body, share) =>
+    const at = (share: number) => new Date(start + (end - start) * share).toISOString()
+    const add = (type: CommentType, body: string, share: number) =>
       comments.push({ id: comments.length + 1, ticketId: ticket.id, type, body, authorName: pick(STAFF), createdAt: at(share) })
 
     const firstName = ticket.customerName.split(' ')[0]

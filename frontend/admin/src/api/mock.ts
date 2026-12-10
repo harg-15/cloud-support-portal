@@ -1,6 +1,7 @@
-import { AxiosError } from 'axios'
-import { createSeedData } from './mock-data.js'
-import { drawScreenshot } from './mock-images.js'
+import { AxiosError, type AxiosResponse, type InternalAxiosRequestConfig } from 'axios'
+import type { CommentType, TicketStatus } from '../types.ts'
+import { createSeedData, type MockData, type MockTicket } from './mock-data.ts'
+import { drawScreenshot } from './mock-images.ts'
 
 // In-memory stand-in for the admin API, plugged into Axios as an adapter so
 // interceptors, auth headers and error handling run exactly as with the real
@@ -13,14 +14,17 @@ const STATUSES = ['OPEN', 'IN_PROGRESS', 'RESOLVED', 'CLOSED']
 const PRIORITIES = ['LOW', 'MEDIUM', 'HIGH']
 const SORTABLE = ['createdAt', 'updatedAt', 'ticketNo', 'customerName', 'email', 'subject']
 
-const TRANSITIONS = {
+const TRANSITIONS: Record<TicketStatus, TicketStatus[]> = {
   OPEN: ['IN_PROGRESS', 'CLOSED'],
   IN_PROGRESS: ['RESOLVED'],
   RESOLVED: ['IN_PROGRESS', 'CLOSED'],
   CLOSED: [],
 }
 
-let db = null
+/** A request body: whatever JSON the client sent */
+type Body = Record<string, unknown>
+
+let db: MockData | null = null
 
 function data() {
   db ??= createSeedData()
@@ -32,7 +36,12 @@ export function resetMockData() {
 }
 
 class Problem {
-  constructor(status, title, detail) {
+  status: number
+  title: string
+  detail: string
+  errors?: Record<string, string>
+
+  constructor(status: number, title: string, detail: string) {
     this.status = status
     this.title = title
     this.detail = detail
@@ -41,15 +50,17 @@ class Problem {
 
 // A handler returns this when the real API answers 201 Created
 class Created {
-  constructor(body) {
+  body: unknown
+
+  constructor(body: unknown) {
     this.body = body
   }
 }
 
-const notFound = (detail) => new Problem(404, 'Not Found', detail)
-const badRequest = (detail) => new Problem(400, 'Bad Request', detail)
+const notFound = (detail: string) => new Problem(404, 'Not Found', detail)
+const badRequest = (detail: string) => new Problem(400, 'Bad Request', detail)
 
-function toListItem(ticket) {
+function toListItem(ticket: MockTicket) {
   return {
     id: ticket.id,
     ticketNo: ticket.ticketNo,
@@ -64,28 +75,27 @@ function toListItem(ticket) {
   }
 }
 
-function toDetail(ticket) {
-  // eslint-disable-next-line no-unused-vars
+function toDetail(ticket: MockTicket) {
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
   const attachments = ticket.attachments.map(({ image, ...attachment }) => attachment)
   return { ...ticket, attachments, allowedNextStatuses: TRANSITIONS[ticket.status] }
 }
 
-function findTicket(id) {
+function findTicket(id: string) {
   const ticket = data().tickets.find((t) => String(t.id) === id)
   if (!ticket) throw notFound(`Ticket ${id} was not found.`)
   return ticket
 }
 
-function readToken(config) {
-  const headers = config.headers ?? {}
-  const value = typeof headers.get === 'function' ? headers.get('Authorization') : headers.Authorization
-  const match = /^Bearer mock\.(\d+)$/.exec(value ?? '')
+function readToken(config: InternalAxiosRequestConfig) {
+  const value = config.headers?.get?.('Authorization') ?? config.headers?.Authorization
+  const match = /^Bearer mock\.(\d+)$/.exec(String(value ?? ''))
   return match ? Number(match[1]) : null
 }
 
-function login(body) {
+function login(body: Body) {
   const { admin } = data()
-  if (body?.email?.trim().toLowerCase() !== admin.email || body?.password !== admin.password) {
+  if (String(body.email ?? '').trim().toLowerCase() !== admin.email || body?.password !== admin.password) {
     throw new Problem(401, 'Unauthorized', 'Invalid email or password')
   }
   const expiresAt = Date.now() + SESSION_SECONDS * 1000
@@ -99,7 +109,7 @@ function login(body) {
 
 function summary() {
   const { tickets } = data()
-  const count = (status) => tickets.filter((t) => t.status === status).length
+  const count = (status: TicketStatus) => tickets.filter((t) => t.status === status).length
   return {
     total: tickets.length,
     open: count('OPEN'),
@@ -109,18 +119,19 @@ function summary() {
   }
 }
 
-function integer(value, fallback, name) {
+function integer(value: unknown, fallback: number, name: string) {
   if (value === undefined || value === null || value === '') return fallback
   const number = Number(value)
   if (!Number.isInteger(number) || number < 0) throw badRequest(`'${name}' must be a whole number.`)
   return number
 }
 
-function list(params = {}) {
+function list(params: Record<string, string | number | undefined> = {}) {
   const page = integer(params.page, 0, 'page')
   const size = Math.min(Math.max(integer(params.size, 20, 'size'), 1), 100)
   const search = String(params.search ?? '').trim().toLowerCase()
-  const { status, priority } = params
+  const status = params.status as TicketStatus | undefined
+  const priority = params.priority as string | undefined
 
   if (status && !STATUSES.includes(status)) {
     throw badRequest(`Invalid value for 'status'. Allowed values: ${STATUSES.join(', ')}`)
@@ -145,7 +156,8 @@ function list(params = {}) {
   )
 
   const sign = direction.toLowerCase() === 'desc' ? -1 : 1
-  matches.sort((a, b) => sign * String(a[field]).localeCompare(String(b[field])) || b.id - a.id)
+  const key = field as keyof MockTicket
+  matches.sort((a, b) => sign * String(a[key]).localeCompare(String(b[key])) || b.id - a.id)
 
   return {
     content: matches.slice(page * size, (page + 1) * size).map(toListItem),
@@ -158,9 +170,9 @@ function list(params = {}) {
   }
 }
 
-function changeStatus(id, body) {
+function changeStatus(id: string, body: Body) {
   const ticket = findTicket(id)
-  const next = body?.status
+  const next = body?.status as TicketStatus
   if (!STATUSES.includes(next)) {
     throw badRequest(`Invalid value for 'status'. Allowed values: ${STATUSES.join(', ')}`)
   }
@@ -172,19 +184,19 @@ function changeStatus(id, body) {
   return toDetail(ticket)
 }
 
-const EDITABLE = ['priority', 'complaintType', 'subject', 'contactNo', 'serverNameOrIp']
+const EDITABLE = ['priority', 'complaintType', 'subject', 'contactNo', 'serverNameOrIp'] as const
 
 // Same rules as the backend's PUT /admin/tickets/{id}: only the editable fields change
-function updateTicket(id, body = {}) {
+function updateTicket(id: string, body: Body = {}) {
   const ticket = findTicket(id)
   if (ticket.status === 'CLOSED') {
     throw new Problem(409, 'Ticket is closed', `Ticket ${ticket.ticketNo} is closed and can't be edited`)
   }
-  const errors = {}
+  const errors: Record<string, string> = {}
   for (const field of EDITABLE) {
     if (!String(body[field] ?? '').trim()) errors[field] = 'must not be blank'
   }
-  if (!errors.contactNo && !/^[+0-9 ]{10,20}$/.test(body.contactNo)) {
+  if (!errors.contactNo && !/^[+0-9 ]{10,20}$/.test(String(body.contactNo))) {
     errors.contactNo = 'must be 10-20 characters: digits, spaces or +'
   }
   if (Object.keys(errors).length) {
@@ -192,33 +204,33 @@ function updateTicket(id, body = {}) {
     problem.errors = errors
     throw problem
   }
-  for (const field of EDITABLE) ticket[field] = String(body[field]).trim()
+  Object.assign(ticket, Object.fromEntries(EDITABLE.map((field) => [field, String(body[field]).trim()])))
   ticket.updatedAt = new Date().toISOString()
   return toDetail(ticket)
 }
 
-function deleteTicket(id) {
+function deleteTicket(id: string) {
   const ticket = findTicket(id)
   data().tickets = data().tickets.filter((t) => t !== ticket)
   return null
 }
 
-const COMMENT_TYPES = ['INTERNAL_NOTE', 'CUSTOMER_REPLY']
+const COMMENT_TYPES: CommentType[] = ['INTERNAL_NOTE', 'CUSTOMER_REPLY']
 const COMMENT_MAX = 5000
 
-function comments(id) {
+function comments(id: string) {
   const ticket = findTicket(id)
   return data()
     .comments.filter((c) => c.ticketId === ticket.id)
     .sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id - b.id)
-    // eslint-disable-next-line no-unused-vars
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars
     .map(({ ticketId, ...comment }) => comment)
 }
 
 // Same rules as the backend: the body is checked first (400), then the ticket (404),
 // then its status (409). The author is whoever is logged in, never a field of the body.
-function addComment(id, body = {}) {
-  const errors = {}
+function addComment(id: string, body: Body = {}) {
+  const errors: Record<string, string> = {}
   if (!body.type) errors.type = 'must not be null'
   const text = String(body.body ?? '')
   if (!text.trim()) errors.body = 'must not be blank'
@@ -228,7 +240,8 @@ function addComment(id, body = {}) {
     problem.errors = errors
     throw problem
   }
-  if (!COMMENT_TYPES.includes(body.type)) {
+  const type = body.type as CommentType
+  if (!COMMENT_TYPES.includes(type)) {
     throw badRequest(`Invalid value for 'type'. Allowed values: ${COMMENT_TYPES.join(', ')}`)
   }
 
@@ -240,26 +253,26 @@ function addComment(id, body = {}) {
   const comment = {
     id: Math.max(0, ...store.comments.map((c) => c.id)) + 1,
     ticketId: ticket.id,
-    type: body.type,
+    type,
     body: text.trim(),
     authorName: store.admin.name,
     createdAt: new Date().toISOString(),
   }
   store.comments.push(comment)
-  // eslint-disable-next-line no-unused-vars
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
   const { ticketId, ...response } = comment
   return new Created(response)
 }
 
-function attachment(ticketId, attachmentId) {
+function attachment(ticketId: string, attachmentId: string) {
   const ticket = findTicket(ticketId)
   const file = ticket.attachments.find((a) => String(a.id) === attachmentId)
   if (!file) throw notFound(`Attachment ${attachmentId} was not found.`)
   const { width, height, accent, seed } = file.image
-  return new Blob(drawScreenshot(width, height, accent, seed), { type: file.contentType })
+  return new Blob(drawScreenshot(width, height, accent, seed) as BlobPart[], { type: file.contentType })
 }
 
-function route(method, path, config, body) {
+function route(method: string, path: string, config: InternalAxiosRequestConfig, body: Body): unknown {
   if (method === 'post' && path === '/auth/login') return login(body)
 
   if (path.startsWith('/admin/')) {
@@ -269,7 +282,7 @@ function route(method, path, config, body) {
     }
   }
 
-  let match
+  let match: RegExpExecArray | null
   if (method === 'get' && path === '/admin/dashboard/summary') return summary()
   if (method === 'get' && path === '/admin/tickets') return list(config.params)
   if (method === 'get' && (match = /^\/admin\/tickets\/(\d+)$/.exec(path))) {
@@ -296,16 +309,17 @@ function route(method, path, config, body) {
   throw notFound(`No mock handler for ${method.toUpperCase()} ${path}.`)
 }
 
-function parseBody(raw) {
-  if (typeof raw !== 'string' || raw === '') return raw
+function parseBody(raw: unknown): Body {
+  if (typeof raw !== 'string' || raw === '') return {}
   try {
-    return JSON.parse(raw)
+    const parsed = JSON.parse(raw)
+    return parsed && typeof parsed === 'object' ? parsed : {}
   } catch {
-    return raw
+    return {}
   }
 }
 
-export default async function mockAdapter(config) {
+export default async function mockAdapter(config: InternalAxiosRequestConfig): Promise<AxiosResponse> {
   if (DELAY_MS) await new Promise((resolve) => setTimeout(resolve, DELAY_MS))
 
   const method = (config.method ?? 'get').toLowerCase()

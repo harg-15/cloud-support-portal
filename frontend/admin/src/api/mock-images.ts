@@ -1,9 +1,9 @@
 // Tiny PNG encoder (uncompressed deflate) for the mock attachments, so the
 // preview and download flow can be exercised without real files.
 
-let crcTable
+let crcTable: Uint32Array | undefined
 
-function crc32(bytes) {
+function crc32(bytes: Uint8Array) {
   if (!crcTable) {
     crcTable = new Uint32Array(256)
     for (let n = 0; n < 256; n++) {
@@ -12,12 +12,13 @@ function crc32(bytes) {
       crcTable[n] = c >>> 0
     }
   }
+  const table = crcTable
   let crc = 0xffffffff
-  for (const byte of bytes) crc = crcTable[(crc ^ byte) & 0xff] ^ (crc >>> 8)
+  for (const byte of bytes) crc = table[(crc ^ byte) & 0xff] ^ (crc >>> 8)
   return (crc ^ 0xffffffff) >>> 0
 }
 
-function adler32(bytes) {
+function adler32(bytes: Uint8Array) {
   let a = 1
   let b = 0
   for (const byte of bytes) {
@@ -29,13 +30,13 @@ function adler32(bytes) {
 
 const MAX_BLOCK = 65535
 
-export function pngSize(width, height) {
+export function pngSize(width: number, height: number) {
   const raw = height * (1 + width * 3)
   const zlib = 2 + raw + 5 * Math.ceil(raw / MAX_BLOCK) + 4
   return 8 + (12 + 13) + (12 + zlib) + 12
 }
 
-function encodePng(width, height, pixels) {
+function encodePng(width: number, height: number, pixels: Uint8Array) {
   const raw = new Uint8Array(height * (1 + width * 3))
   for (let y = 0; y < height; y++) {
     const row = y * (1 + width * 3)
@@ -65,7 +66,8 @@ function encodePng(width, height, pixels) {
   ihdr.set([8, 2, 0, 0, 0], 8)
 
   const parts = [new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])]
-  for (const [type, data] of [['IHDR', ihdr], ['IDAT', zlib], ['IEND', new Uint8Array()]]) {
+  const chunks: [string, Uint8Array][] = [['IHDR', ihdr], ['IDAT', zlib], ['IEND', new Uint8Array()]]
+  for (const [type, data] of chunks) {
     const chunk = new Uint8Array(12 + data.length)
     const cv = new DataView(chunk.buffer)
     cv.setUint32(0, data.length)
@@ -78,9 +80,11 @@ function encodePng(width, height, pixels) {
 }
 
 /** A plausible-looking screenshot: title bar, sidebar, text lines and a bar chart. */
-export function drawScreenshot(width, height, accent, seed) {
+export type Rgb = [number, number, number]
+
+export function drawScreenshot(width: number, height: number, accent: Rgb, seed: number) {
   const pixels = new Uint8Array(width * height * 3)
-  const fill = (x0, y0, w, h, [r, g, b]) => {
+  const fill = (x0: number, y0: number, w: number, h: number, [r, g, b]: Rgb) => {
     for (let y = Math.max(0, y0); y < Math.min(height, y0 + h); y++) {
       for (let x = Math.max(0, x0); x < Math.min(width, x0 + w); x++) {
         const i = (y * width + x) * 3
