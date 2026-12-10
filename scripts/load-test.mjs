@@ -16,9 +16,10 @@
 //           or a 5xx, and the good ones must keep working.  --tickets 600 --concurrency 50
 //
 // Every ticket it creates has a subject starting with "[load test]" and a load<n>@example.com
-// address. At the end it deletes them through the Admin API, which only hides them (deleting
-// is a soft delete, kept for audits), then removes those rows and their files for good with
-// `docker compose exec`, so the database and the uploads volume end up as they started.
+// address. At the end it deletes a few through the Admin API, as an admin would (that only
+// hides them: deleting is a soft delete, kept for audits), then removes all of its rows and
+// their files for good with `docker compose exec`, so the database and the uploads volume
+// end up as they started.
 // POSTGRES_USER and POSTGRES_DB come from the environment, like ADMIN_EMAIL. Emails still
 // go to Mailpit. Needs Node 22 or later and Docker, and nothing else.
 import { execFileSync } from 'node:child_process'
@@ -228,6 +229,13 @@ for (const t of page?.content ?? []) {
   }
 }
 
+// Delete a few through the Admin API, as an admin would; the clean-up at the end removes the rest
+token = await adminToken()
+const sample = await timed('admin: list page', () => admin(`/tickets?search=${encodeURIComponent(TAG)}&size=20`), 200)
+for (const t of (sample?.content ?? []).filter((t) => t.subject.startsWith(TAG))) {
+  await timed('admin: delete ticket', () => admin(`/tickets/${t.id}`, { method: 'DELETE' }), 204)
+}
+
 // --- report ---
 const created = Object.entries(results)
   .filter(([name]) => name.startsWith('customer:'))
@@ -255,25 +263,9 @@ if (SCENARIO === 'soak') {
 }
 
 // --- clean up every ticket this run (or an interrupted earlier one) created ---
-token = await adminToken()
-let deleted = 0
-for (;;) {
-  const found = await (await admin(`/tickets?search=${encodeURIComponent(TAG)}&size=100`)).json()
-  const mine = found.content.filter((t) => t.subject.startsWith(TAG))
-  if (!mine.length) break
-  await Promise.all(
-    mine.map(async (t) => {
-      const res = await admin(`/tickets/${t.id}`, { method: 'DELETE' })
-      if (!res.ok) throw new Error(`Could not delete ${t.ticketNo}: ${res.status}`)
-      deleted++
-    }),
-  )
-}
-console.log(`\nDeleted ${deleted} load test tickets.`)
-
-// Remove the hidden rows and their files for good. Only rows this script could have made:
-// soft-deleted, the [load test] subject and a load<n>@example.com address.
-const MINE = `deleted_at IS NOT NULL AND subject LIKE '[load test]%' AND email ~ '^load[0-9]+@example\\.com$'`
+// Remove the rows and their files for good. Only rows this script could have made:
+// the [load test] subject and a load<n>@example.com address.
+const MINE = `subject LIKE '[load test]%' AND email ~ '^load[0-9]+@example\\.com$'`
 const psql = (sql) =>
   execFileSync('docker', ['compose', 'exec', '-T', 'postgres', 'psql', '-U', POSTGRES_USER, '-d', POSTGRES_DB, '-tAq', '-v', 'ON_ERROR_STOP=1', '-c', sql], {
     encoding: 'utf8',
@@ -282,9 +274,9 @@ const psql = (sql) =>
 const files = psql(`SELECT stored_file_name FROM ticket_attachment WHERE ticket_id IN (SELECT id FROM support_ticket WHERE ${MINE})`)
   .split('\n')
   .filter((name) => /^[\w.-]+$/.test(name))
-for (let i = 0; i < files.length; i += 500) {
-  execFileSync('docker', ['compose', '--profile', 'app', 'exec', '-T', '-w', '/app/uploads', 'backend', 'rm', '-f', '--', ...files.slice(i, i + 500)])
-}
+execFileSync('docker', ['compose', '--profile', 'app', 'exec', '-T', '-w', '/app/uploads', 'backend', 'xargs', 'rm', '-f', '--'], {
+  input: files.join('\n'),
+})
 const purged = psql(`BEGIN;
 DELETE FROM ticket_comment WHERE ticket_id IN (SELECT id FROM support_ticket WHERE ${MINE});
 DELETE FROM ticket_attachment WHERE ticket_id IN (SELECT id FROM support_ticket WHERE ${MINE});
