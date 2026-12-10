@@ -39,6 +39,13 @@ class Problem {
   }
 }
 
+// A handler returns this when the real API answers 201 Created
+class Created {
+  constructor(body) {
+    this.body = body
+  }
+}
+
 const notFound = (detail) => new Problem(404, 'Not Found', detail)
 const badRequest = (detail) => new Problem(400, 'Bad Request', detail)
 
@@ -196,6 +203,54 @@ function deleteTicket(id) {
   return null
 }
 
+const COMMENT_TYPES = ['INTERNAL_NOTE', 'CUSTOMER_REPLY']
+const COMMENT_MAX = 5000
+
+function comments(id) {
+  const ticket = findTicket(id)
+  return data()
+    .comments.filter((c) => c.ticketId === ticket.id)
+    .sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id - b.id)
+    // eslint-disable-next-line no-unused-vars
+    .map(({ ticketId, ...comment }) => comment)
+}
+
+// Same rules as the backend: the body is checked first (400), then the ticket (404),
+// then its status (409). The author is whoever is logged in, never a field of the body.
+function addComment(id, body = {}) {
+  const errors = {}
+  if (!body.type) errors.type = 'must not be null'
+  const text = String(body.body ?? '')
+  if (!text.trim()) errors.body = 'must not be blank'
+  else if (text.length > COMMENT_MAX) errors.body = `size must be between 0 and ${COMMENT_MAX}`
+  if (Object.keys(errors).length) {
+    const problem = badRequest('One or more fields are invalid.')
+    problem.errors = errors
+    throw problem
+  }
+  if (!COMMENT_TYPES.includes(body.type)) {
+    throw badRequest(`Invalid value for 'type'. Allowed values: ${COMMENT_TYPES.join(', ')}`)
+  }
+
+  const ticket = findTicket(id)
+  if (ticket.status === 'CLOSED') {
+    throw new Problem(409, 'Ticket is closed', `Ticket ${ticket.ticketNo} is closed; notes and replies can't be added`)
+  }
+  const store = data()
+  const comment = {
+    id: Math.max(0, ...store.comments.map((c) => c.id)) + 1,
+    ticketId: ticket.id,
+    type: body.type,
+    body: text.trim(),
+    authorName: store.admin.name,
+    createdAt: new Date().toISOString(),
+  }
+  store.comments.push(comment)
+  // eslint-disable-next-line no-unused-vars
+  const { ticketId, ...response } = comment
+  return new Created(response)
+}
+
 function attachment(ticketId, attachmentId) {
   const ticket = findTicket(ticketId)
   const file = ticket.attachments.find((a) => String(a.id) === attachmentId)
@@ -229,6 +284,12 @@ function route(method, path, config, body) {
   if (method === 'patch' && (match = /^\/admin\/tickets\/(\d+)\/status$/.exec(path))) {
     return changeStatus(match[1], body)
   }
+  if (method === 'get' && (match = /^\/admin\/tickets\/(\d+)\/comments$/.exec(path))) {
+    return comments(match[1])
+  }
+  if (method === 'post' && (match = /^\/admin\/tickets\/(\d+)\/comments$/.exec(path))) {
+    return addComment(match[1], body)
+  }
   if (method === 'get' && (match = /^\/admin\/tickets\/(\d+)\/attachments\/(\d+)$/.exec(path))) {
     return attachment(match[1], match[2])
   }
@@ -252,13 +313,15 @@ export default async function mockAdapter(config) {
   const response = { config, request: {}, headers: {} }
 
   try {
-    const body = route(method, path, config, parseBody(config.data))
+    const result = route(method, path, config, parseBody(config.data))
+    if (result === null) return { ...response, status: 204, statusText: 'No Content', data: '' }
+    const created = result instanceof Created
+    const body = created ? result.body : result
     const isBlob = body instanceof Blob
-    if (body === null) return { ...response, status: 204, statusText: 'No Content', data: '' }
     return {
       ...response,
-      status: 200,
-      statusText: 'OK',
+      status: created ? 201 : 200,
+      statusText: created ? 'Created' : 'OK',
       headers: { 'content-type': isBlob ? body.type : 'application/json' },
       data: body,
     }
