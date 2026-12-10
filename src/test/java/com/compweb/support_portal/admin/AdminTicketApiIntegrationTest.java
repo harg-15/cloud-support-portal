@@ -59,7 +59,7 @@ class AdminTicketApiIntegrationTest {
     // Other test classes share this database, so start every test from empty tables
     @BeforeEach
     void emptyTablesAndLogIn() throws Exception {
-        jdbc.execute("TRUNCATE ticket_attachment, support_ticket RESTART IDENTITY");
+        jdbc.execute("TRUNCATE ticket_comment, ticket_attachment, support_ticket RESTART IDENTITY");
         token = AdminLogin.token(mockMvc);
     }
 
