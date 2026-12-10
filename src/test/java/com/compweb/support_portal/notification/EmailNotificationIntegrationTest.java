@@ -1,8 +1,11 @@
 package com.compweb.support_portal.notification;
 
 import com.compweb.support_portal.TestcontainersConfiguration;
+import com.compweb.support_portal.auth.AdminLogin;
 import com.compweb.support_portal.ticket.ComplaintType;
 import com.compweb.support_portal.ticket.Priority;
+import com.compweb.support_portal.ticket.SupportTicket;
+import com.compweb.support_portal.ticket.SupportTicketRepository;
 import com.compweb.support_portal.ticket.TicketService;
 import com.compweb.support_portal.ticket.dto.CreateTicketRequest;
 import com.icegreen.greenmail.junit5.GreenMailExtension;
@@ -45,13 +48,16 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static com.compweb.support_portal.auth.AdminLogin.bearer;
 import static org.awaitility.Awaitility.await;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
  * Turns emails on and points the app at GreenMail, an SMTP server that runs inside the test
- * and keeps every message it receives so the test can read it back.
+ * and keeps every message it receives so the test can read it back. Covers the "ticket created"
+ * emails and the replies to customers.
  */
 @SpringBootTest(properties = "app.attachments.storage-dir=target/test-uploads")
 @AutoConfigureMockMvc
@@ -107,6 +113,9 @@ class EmailNotificationIntegrationTest {
 
     @Autowired
     private PlatformTransactionManager transactionManager;
+
+    @Autowired
+    private SupportTicketRepository tickets;
 
     @Test
     void sendsCustomerConfirmationAndBackofficeNotification() throws Exception {
@@ -183,6 +192,92 @@ class EmailNotificationIntegrationTest {
                 .contains("Could not send customer confirmation email for ticket " + ticketNo)
                 .contains("Could not send back-office notification email for ticket " + ticketNo));
         assertThat(output.getOut()).doesNotContain("The application is running slow.");
+    }
+
+    @Test
+    void sendsEachReplyToTheCustomerOnce() throws Exception {
+        SupportTicket ticket = saveTicket();
+
+        addComment(ticket, "CUSTOMER_REPLY", "We restarted the server.\\nPlease check again.");
+
+        // One email: a copy for the customer and each CC address, and none for the support team
+        await().atMost(Duration.ofSeconds(10)).until(() -> greenMail.getReceivedMessages().length == 3);
+        await().during(Duration.ofSeconds(2)).atMost(Duration.ofSeconds(3))
+                .until(() -> greenMail.getReceivedMessages().length == 3);
+        Map<String, MimeMessage> bySubject = distinctBySubject(greenMail.getReceivedMessages());
+        assertThat(bySubject).containsOnlyKeys("[" + ticket.getTicketNo() + "] Reply to your request: Server Slow Performance");
+
+        MimeMessage reply = bySubject.values().iterator().next();
+        assertThat(addresses(reply.getRecipients(RecipientType.TO))).containsExactly("rahul@customer.com");
+        assertThat(addresses(reply.getRecipients(RecipientType.CC)))
+                .containsExactlyInAnyOrder("it-team@customer.com", "manager@customer.com");
+        assertThat(addresses(reply.getFrom())).containsExactly("no-reply@compwebsol.in");
+        // SMTP sends line breaks as CRLF
+        assertThat(html(reply).replace("\r\n", "\n")).contains("Rahul Sharma",
+                "We restarted the server.\nPlease check again.", "Test Admin", ticket.getTicketNo());
+        assertThat(greenMail.getReceivedMessagesForDomain("compwebsol.in")).isEmpty();
+    }
+
+    @Test
+    void neverEmailsAnInternalNote() throws Exception {
+        SupportTicket ticket = saveTicket();
+
+        addComment(ticket, "INTERNAL_NOTE", "Customer seems upset, handle with care.");
+
+        await().during(Duration.ofSeconds(2)).atMost(Duration.ofSeconds(3))
+                .until(() -> greenMail.getReceivedMessages().length == 0);
+    }
+
+    @Test
+    void escapesHtmlInTheReply() throws Exception {
+        SupportTicket ticket = saveTicket();
+
+        addComment(ticket, "CUSTOMER_REPLY", "<script>alert('x')</script> & <b>done</b>");
+
+        await().atMost(Duration.ofSeconds(10)).until(() -> greenMail.getReceivedMessages().length == 3);
+        String html = html(greenMail.getReceivedMessages()[0]);
+        assertThat(html).doesNotContain("<script>", "<b>done</b>")
+                .contains("&lt;script&gt;alert(&#39;x&#39;)&lt;/script&gt; &amp; &lt;b&gt;done&lt;/b&gt;");
+    }
+
+    @Test
+    void keepsTheReplyWhenSmtpIsDown(CapturedOutput output) throws Exception {
+        greenMail.stop();
+        SupportTicket ticket = saveTicket();
+
+        addComment(ticket, "CUSTOMER_REPLY", "A reply nobody receives.");   // still 201
+
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM ticket_comment WHERE ticket_id = ?",
+                Integer.class, ticket.getId())).isEqualTo(1);
+        await().atMost(Duration.ofSeconds(15)).untilAsserted(() -> assertThat(output.getOut())
+                .contains("Could not send customer reply email for ticket " + ticket.getTicketNo()));
+        assertThat(output.getOut()).doesNotContain("A reply nobody receives.");
+    }
+
+    private void addComment(SupportTicket ticket, String type, String body) throws Exception {
+        String json = "{\"type\": \"%s\", \"body\": \"%s\"}".formatted(type, body.replace("\"", "\\\""));
+        mockMvc.perform(post("/api/admin/tickets/{id}/comments", ticket.getId())
+                        .with(bearer(AdminLogin.token(mockMvc)))
+                        .contentType(MediaType.APPLICATION_JSON).content(json))
+                .andExpect(status().isCreated());
+    }
+
+    // Saved directly, so creating it sends no emails and each test starts from an empty inbox
+    private SupportTicket saveTicket() {
+        SupportTicket ticket = new SupportTicket();
+        ticket.setTicketNo("CW-20261210-%04d".formatted(9000 + tickets.count()));
+        ticket.setCustomerName("Rahul Sharma");
+        ticket.setEmail("rahul@customer.com");
+        ticket.setCcEmails("it-team@customer.com,manager@customer.com");
+        ticket.setPriority(Priority.HIGH);
+        ticket.setComplaintType(ComplaintType.COMPLAINT);
+        ticket.setContactNo("+91 9876543210");
+        ticket.setOrganizationName("Customer Pvt. Ltd.");
+        ticket.setCloudUsername("cust123");
+        ticket.setServerNameOrIp("srv-cx-01");
+        ticket.setSubject("Server Slow Performance");
+        ticket.setMessage("The application is running slow.");
+        return tickets.save(ticket);
     }
 
     private String createTicket(String json) throws Exception {
