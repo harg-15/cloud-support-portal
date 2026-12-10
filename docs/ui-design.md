@@ -24,7 +24,7 @@ colour, flat surfaces, plain copy.
 
 ## Colour
 
-| Token | Light | Dark (admin) | Use | Why |
+| Token | Light | Dark | Use | Why |
 | --- | --- | --- | --- | --- |
 | Aubergine | `#491e72` | `#c9a7ef` | Primary actions, links, the hero band, the admin sidebar | CompWeb's brand purple. In dark mode a light tint keeps 8:1+ on dark surfaces. |
 | Aubergine deep | `#36155a` | `#dcc6f5` | Hover and pressed states | Darker on light, lighter on dark, so hover always moves away from the background. |
@@ -37,8 +37,8 @@ colour, flat surfaces, plain copy.
 | Success | `#1b7a4a` | `#6fd3a0` | Completed sections, the success check, Resolved status | Green that passes AA as text (5.3:1). |
 | Error | `#b3261e` | `#ffb4ab` | Field errors, delete actions | 6.5:1 on white. |
 
-Status colours in the Admin App (Open, In progress, Resolved, Closed, Reopened) keep the
-tones agreed in `utils/labels.js`: blue, amber, green, grey and red. Each chip pairs its
+Status colours in the Admin App (Open, In progress, Resolved, Closed) keep the tones in
+`utils/labels.ts`: blue, amber, green and grey, with a lighter set for dark mode. Each chip pairs its
 colour with a text label, so colour is never the only signal.
 
 ## Type
@@ -113,7 +113,11 @@ Customer, desktop                          Customer, phone
 - State changes (hover, focus, the usage bar filling, chips appearing) take 150ms, ease-out.
 - One orchestrated moment: on success, the ticket stub slides up and the check mark draws
   itself (about 500ms in total).
-- `prefers-reduced-motion: reduce` turns transitions and the success animation off.
+- Two quiet loops show the product working: on the customer hero a small card moves a
+  request from Open to In progress to Resolved (CSS only, 9s), and on the admin dashboard
+  the stat numbers count up and a pulsing dot marks the 10 second refresh.
+- `prefers-reduced-motion: reduce` turns transitions, the loops and the success animation
+  off; the hero card then rests on Resolved and the numbers appear at once.
 - Loading states use fixed-size skeletons that match the final layout, so nothing shifts
   when data arrives.
 
@@ -140,20 +144,22 @@ Customer, desktop                          Customer, phone
   h1 > h2 > h3 without gaps.
 - On a failed submit, focus moves to the first invalid field and a live region reads out
   how many fields need attention.
-- Light and dark mode in the Admin App follow the system setting until the user picks one.
-  The choice is saved in `localStorage`.
+- Light and dark mode in both apps follow the system setting until the user picks one.
+  The choice is saved in `localStorage` (MUI's `mui-mode` key), and the apps still work
+  when storage is blocked.
 
 ## Screenshots
 
-Taken with `frontend/screenshots` (Playwright) at 390x844, 768x1024 and 1440x900. The admin
-pages were captured in light and dark mode.
+Taken with `frontend/screenshots` (Playwright) at 390x844, 768x1024 and 1440x900.
+Every page was captured in light and dark mode, and axe ran on each one in Chromium with no
+violations.
 
 | Page | Phone | Tablet | Desktop |
 | --- | --- | --- | --- |
-| Customer form | [390](screenshots/customer-form-phone.png) | [768](screenshots/customer-form-tablet.png) | [1440](screenshots/customer-form-desktop.png) |
-| Customer form, filled in | [390](screenshots/customer-form-filled-phone.png) | [768](screenshots/customer-form-filled-tablet.png) | [1440](screenshots/customer-form-filled-desktop.png) |
-| Customer form, errors | [390](screenshots/customer-errors-phone.png) | [768](screenshots/customer-errors-tablet.png) | [1440](screenshots/customer-errors-desktop.png) |
-| Customer success | [390](screenshots/customer-success-phone.png) | [768](screenshots/customer-success-tablet.png) | [1440](screenshots/customer-success-desktop.png) |
+| Customer form | [light](screenshots/customer-form-phone-light.png), [dark](screenshots/customer-form-phone-dark.png) | [light](screenshots/customer-form-tablet-light.png), [dark](screenshots/customer-form-tablet-dark.png) | [light](screenshots/customer-form-desktop-light.png), [dark](screenshots/customer-form-desktop-dark.png) |
+| Customer form, filled in | [light](screenshots/customer-form-filled-phone-light.png), [dark](screenshots/customer-form-filled-phone-dark.png) | [light](screenshots/customer-form-filled-tablet-light.png), [dark](screenshots/customer-form-filled-tablet-dark.png) | [light](screenshots/customer-form-filled-desktop-light.png), [dark](screenshots/customer-form-filled-desktop-dark.png) |
+| Customer form, errors | [light](screenshots/customer-errors-phone-light.png), [dark](screenshots/customer-errors-phone-dark.png) | [light](screenshots/customer-errors-tablet-light.png), [dark](screenshots/customer-errors-tablet-dark.png) | [light](screenshots/customer-errors-desktop-light.png), [dark](screenshots/customer-errors-desktop-dark.png) |
+| Customer success | [light](screenshots/customer-success-phone-light.png), [dark](screenshots/customer-success-phone-dark.png) | [light](screenshots/customer-success-tablet-light.png), [dark](screenshots/customer-success-tablet-dark.png) | [light](screenshots/customer-success-desktop-light.png), [dark](screenshots/customer-success-desktop-dark.png) |
 | Admin login | [light](screenshots/admin-login-phone-light.png), [dark](screenshots/admin-login-phone-dark.png) | [light](screenshots/admin-login-tablet-light.png), [dark](screenshots/admin-login-tablet-dark.png) | [light](screenshots/admin-login-desktop-light.png), [dark](screenshots/admin-login-desktop-dark.png) |
 | Admin dashboard | [light](screenshots/admin-dashboard-phone-light.png), [dark](screenshots/admin-dashboard-phone-dark.png) | [light](screenshots/admin-dashboard-tablet-light.png), [dark](screenshots/admin-dashboard-tablet-dark.png) | [light](screenshots/admin-dashboard-desktop-light.png), [dark](screenshots/admin-dashboard-desktop-dark.png) |
 | Admin tickets | [light](screenshots/admin-tickets-phone-light.png), [dark](screenshots/admin-tickets-phone-dark.png) | [light](screenshots/admin-tickets-tablet-light.png), [dark](screenshots/admin-tickets-tablet-dark.png) | [light](screenshots/admin-tickets-desktop-light.png), [dark](screenshots/admin-tickets-desktop-dark.png) |
@@ -161,3 +167,12 @@ pages were captured in light and dark mode.
 | Admin page not found | [light](screenshots/admin-not-found-phone-light.png), [dark](screenshots/admin-not-found-phone-dark.png) | [light](screenshots/admin-not-found-tablet-light.png), [dark](screenshots/admin-not-found-tablet-dark.png) | [light](screenshots/admin-not-found-desktop-light.png), [dark](screenshots/admin-not-found-desktop-dark.png) |
 
 The screens before the redesign are in [`screenshots/before`](screenshots/before).
+
+## Images and charts
+
+- One photo, used in the customer hero (from 900px up) and on the admin login: "Rear of rack
+  at NERSC data center – closeup" by NERSC, from Wikimedia Commons, public domain (CC0). It
+  is self-hosted as a WebP with an aubergine duotone, and set as a CSS background inside a
+  media query, so phones never download it.
+- The dashboard's status breakdown is a plain stacked bar with a legend, built with CSS. A
+  chart library would have added more to the bundle than the whole redesign.

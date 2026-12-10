@@ -186,7 +186,7 @@ for (const [app, pages, base] of [
         if (args.axe) {
           const result = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']).analyze()
           for (const v of result.violations) {
-            report.push({ file, id: v.id, impact: v.impact, help: v.help, nodes: v.nodes.map((n) => n.target.join(' ')) })
+            report.push({ file, id: v.id, impact: v.impact, help: v.help, nodes: v.nodes.map((n) => n.target.join(' ')), html: v.nodes.slice(0, 2).map((n) => n.html.slice(0, 200)), why: v.nodes[0]?.failureSummary?.slice(0, 300) })
           }
         }
         console.log(`${file}${args.axe ? '' : ''}`)
