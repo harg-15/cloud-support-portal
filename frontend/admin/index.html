@@ -2,14 +2,21 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="icon" type="image/png" sizes="64x64" href="/favicon.png" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#491e72" />
     <meta name="robots" content="noindex" />
+    <meta name="description" content="Support team console for CompWeb Cloud Support requests." />
+    <meta name="color-scheme" content="light dark" />
     <title>Admin · CompWeb Cloud Support</title>
+    <style>
+      html { background: #f6f4f9; }
+      @media (prefers-color-scheme: dark) { html { background: #15121b; } }
+    </style>
   </head>
   <body>
     <div id="root"></div>
-    <script type="module" src="/src/main.jsx"></script>
+    <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

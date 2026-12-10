@@ -7,7 +7,7 @@ Two separate React apps talk to the Spring Boot backend:
 | Customer App | `customer/` | 5173 | Customers submitting a support request. Public, no login. |
 | Admin App | `admin/` | 5174 | The support team. Login required, company network only. |
 
-Both use Vite, React, Material UI and Axios. The Admin App also uses React Router and the MUI DataGrid. Each app has its own `package.json`, so install and run them separately.
+Both are written in strict TypeScript and use Vite, React, Material UI (with light and dark mode) and Axios. Fonts (Inter and Bricolage Grotesque) are bundled with `@fontsource`, so nothing loads from a third-party server and the nginx CSP stays strict. The Admin App also uses React Router and the MUI DataGrid. Each app has its own `package.json`, so install and run them separately.
 
 ## Customer App
 
@@ -49,7 +49,7 @@ The Vite dev server forwards every `/api` request to `http://localhost:8080`, so
 
 ### Mock mode (Admin App)
 
-By default the Admin App talks to the real backend (`VITE_USE_MOCKS=false` in `admin/.env.development`). To demo it without the backend, create `admin/.env.development.local` (git ignores this file) with `VITE_USE_MOCKS=true` and restart `npm run dev`. Every admin endpoint is then answered from an in-memory copy in `src/api/mock.js`. It has 60 sample tickets with screenshots, and every name, company and email in it is made up. Log in with:
+By default the Admin App talks to the real backend (`VITE_USE_MOCKS=false` in `admin/.env.development`). To demo it without the backend, create `admin/.env.development.local` (git ignores this file) with `VITE_USE_MOCKS=true` and restart `npm run dev`. Every admin endpoint is then answered from an in-memory copy in `src/api/mock.ts`. It has 60 sample tickets with screenshots, and every name, company and email in it is made up. Log in with:
 
 - Email: `admin@compwebsol.in`
 - Password: `admin123`
@@ -75,13 +75,16 @@ Run these from `frontend/customer` or `frontend/admin`:
 
 ```bash
 npm run lint             # ESLint
+npm run typecheck        # TypeScript, no output files
 npm run test             # Vitest in watch mode
 npm run test -- --run    # Vitest once, as CI runs it
-npm run build            # production build in dist/
+npm run build            # type check, then production build in dist/
 npm run preview          # serve dist/ locally
 ```
 
-The tests use Vitest and React Testing Library and make no real network calls. The customer tests replace `src/api/tickets.js` with a mock. The admin tests run against the mock API, with its delay turned off. They plug in the mock adapter themselves, and `vite.config.js` fixes `VITE_USE_MOCKS` for test runs, so your local `.env` files never change the results.
+The tests use Vitest and React Testing Library and make no real network calls. The customer tests replace `src/api/tickets.ts` with a mock. The admin tests run against the mock API, with its delay turned off. They plug in the mock adapter themselves, and `vite.config.ts` fixes `VITE_USE_MOCKS` for test runs, so your local `.env` files never change the results.
+
+The tests also run axe on every page. Colour contrast can't be measured in jsdom, so `frontend/screenshots` checks it in a real browser: `npm ci` there, then `node capture.mjs` with the customer preview on port 4173 and the admin app in mock mode on 5199 (or pass `--customer` and `--admin` URLs). It saves screenshots at phone, tablet and desktop sizes in light and dark mode and fails on any axe violation (`--no-axe` skips the check).
 
 CI (`.github/workflows/ci.yml`) runs `npm ci`, lint, tests and build for both apps on every pull request and every push to `main`.
 
