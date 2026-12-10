@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, type ChangeEvent, type FormEvent } from 'react'
 import Alert from '@mui/material/Alert'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
@@ -9,33 +9,41 @@ import DialogContent from '@mui/material/DialogContent'
 import DialogContentText from '@mui/material/DialogContentText'
 import DialogTitle from '@mui/material/DialogTitle'
 import MenuItem from '@mui/material/MenuItem'
-import TextField from '@mui/material/TextField'
-import { parseApiError } from '../api/errors.js'
-import { updateTicket } from '../api/tickets.js'
-import { COMPLAINT_TYPES, PRIORITIES } from '../utils/labels.js'
+import TextField, { type TextFieldProps } from '@mui/material/TextField'
+import { parseApiError } from '../api/errors.ts'
+import { updateTicket } from '../api/tickets.ts'
+import type { Ticket, TicketEdit } from '../types.ts'
+import { COMPLAINT_TYPES, PRIORITIES } from '../utils/labels.ts'
 
 // Only these can be edited (design doc, section 5.2). The customer's details and the
 // original message stay exactly as the customer sent them.
-const FIELDS = ['priority', 'complaintType', 'subject', 'contactNo', 'serverNameOrIp']
+const FIELDS: (keyof TicketEdit)[] = ['priority', 'complaintType', 'subject', 'contactNo', 'serverNameOrIp']
 
-function initialValues(ticket) {
-  return Object.fromEntries(FIELDS.map((field) => [field, ticket[field] ?? '']))
+function initialValues(ticket: Ticket): TicketEdit {
+  return Object.fromEntries(FIELDS.map((field) => [field, ticket[field] ?? ''])) as unknown as TicketEdit
 }
 
 // Edits the editable fields at once. The server validates and trims the values
 // and answers with the saved ticket, which the page then shows.
-export default function EditTicketDialog({ ticket, open, onClose, onSaved }) {
+interface Props {
+  ticket: Ticket
+  open: boolean
+  onClose: () => void
+  onSaved: (ticket: Ticket) => void
+}
+
+export default function EditTicketDialog({ ticket, open, onClose, onSaved }: Props) {
   const [values, setValues] = useState(() => initialValues(ticket))
-  const [fieldErrors, setFieldErrors] = useState({})
-  const [formError, setFormError] = useState(null)
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string | undefined>>({})
+  const [formError, setFormError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
 
-  const set = (field) => (event) => {
+  const set = (field: keyof TicketEdit) => (event: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
     setValues((current) => ({ ...current, [field]: event.target.value }))
     setFieldErrors((current) => ({ ...current, [field]: undefined }))
   }
 
-  async function save(event) {
+  async function save(event: FormEvent) {
     event.preventDefault()
     setSaving(true)
     setFormError(null)
@@ -50,7 +58,7 @@ export default function EditTicketDialog({ ticket, open, onClose, onSaved }) {
     }
   }
 
-  const field = (name, label, props = {}) => (
+  const field = (name: keyof TicketEdit, label: string, props: Partial<TextFieldProps> = {}) => (
     <TextField
       name={name}
       label={label}
@@ -73,7 +81,7 @@ export default function EditTicketDialog({ ticket, open, onClose, onSaved }) {
       fullWidth
     >
       <Box component="form" onSubmit={save} noValidate>
-        <DialogTitle id="edit-ticket-title" sx={{ fontSize: '1.05rem', fontWeight: 600 }}>
+        <DialogTitle id="edit-ticket-title">
           Edit {ticket.ticketNo}
         </DialogTitle>
         <DialogContent dividers>

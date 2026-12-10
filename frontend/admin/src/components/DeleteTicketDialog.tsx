@@ -1,3 +1,4 @@
+import type { ApiProblem, Ticket } from '../types.ts'
 import { useState } from 'react'
 import Button from '@mui/material/Button'
 import CircularProgress from '@mui/material/CircularProgress'
@@ -6,11 +7,19 @@ import DialogActions from '@mui/material/DialogActions'
 import DialogContent from '@mui/material/DialogContent'
 import DialogContentText from '@mui/material/DialogContentText'
 import DialogTitle from '@mui/material/DialogTitle'
-import { parseApiError } from '../api/errors.js'
-import { deleteTicket } from '../api/tickets.js'
+import { parseApiError } from '../api/errors.ts'
+import { deleteTicket } from '../api/tickets.ts'
 
 // Asks before deleting, because the ticket disappears from the app right away
-export default function DeleteTicketDialog({ ticket, open, onClose, onDeleted, onError }) {
+interface Props {
+  ticket: Ticket
+  open: boolean
+  onClose: () => void
+  onDeleted: () => void
+  onError: (problem: ApiProblem) => void
+}
+
+export default function DeleteTicketDialog({ ticket, open, onClose, onDeleted, onError }: Props) {
   const [deleting, setDeleting] = useState(false)
 
   async function confirm() {
@@ -34,7 +43,7 @@ export default function DeleteTicketDialog({ ticket, open, onClose, onDeleted, o
       maxWidth="xs"
       fullWidth
     >
-      <DialogTitle id="delete-ticket-title" sx={{ fontSize: '1.05rem', fontWeight: 600 }}>
+      <DialogTitle id="delete-ticket-title">
         Delete {ticket.ticketNo}?
       </DialogTitle>
       <DialogContent>

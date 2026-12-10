@@ -1,3 +1,4 @@
+import type { Ticket } from '../types.ts'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
 import CircularProgress from '@mui/material/CircularProgress'
@@ -7,14 +8,23 @@ import DialogContent from '@mui/material/DialogContent'
 import DialogContentText from '@mui/material/DialogContentText'
 import DialogTitle from '@mui/material/DialogTitle'
 
-function recipients(ticket) {
+function recipients(ticket: Ticket) {
   const cc = ticket.ccEmails ? ticket.ccEmails.split(',').filter((e) => e.trim()).length : 0
   if (!cc) return ticket.email
   return `${ticket.email} and copied to ${cc} CC ${cc === 1 ? 'address' : 'addresses'}`
 }
 
 // A reply leaves the company as soon as it's saved, so it's confirmed first
-export default function SendReplyDialog({ ticket, body, open, sending, onCancel, onConfirm }) {
+interface Props {
+  ticket: Ticket
+  body: string
+  open: boolean
+  sending: boolean
+  onCancel: () => void
+  onConfirm: () => void
+}
+
+export default function SendReplyDialog({ ticket, body, open, sending, onCancel, onConfirm }: Props) {
   return (
     <Dialog
       open={open}
@@ -23,7 +33,7 @@ export default function SendReplyDialog({ ticket, body, open, sending, onCancel,
       maxWidth="sm"
       fullWidth
     >
-      <DialogTitle id="send-reply-title" sx={{ fontSize: '1.05rem', fontWeight: 600 }}>
+      <DialogTitle id="send-reply-title">
         Send this reply to the customer?
       </DialogTitle>
       <DialogContent>

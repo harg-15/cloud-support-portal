@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, type FormEvent } from 'react'
 import { Navigate, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import Alert from '@mui/material/Alert'
 import Box from '@mui/material/Box'
@@ -6,16 +6,18 @@ import Button from '@mui/material/Button'
 import CircularProgress from '@mui/material/CircularProgress'
 import IconButton from '@mui/material/IconButton'
 import InputAdornment from '@mui/material/InputAdornment'
-import Paper from '@mui/material/Paper'
 import TextField from '@mui/material/TextField'
 import Typography from '@mui/material/Typography'
 import VisibilityOffOutlinedIcon from '@mui/icons-material/VisibilityOffOutlined'
 import VisibilityOutlinedIcon from '@mui/icons-material/VisibilityOutlined'
-import { usingMocks } from '../api/client.js'
-import { parseApiError } from '../api/errors.js'
-import { useAuth } from '../auth/AuthContext.js'
-import Logo from '../components/Logo.jsx'
-import { safeRedirect } from '../utils/safeRedirect.js'
+import { usingMocks } from '../api/client.ts'
+import { parseApiError } from '../api/errors.ts'
+import { useAuth } from '../auth/AuthContext.ts'
+import serverRack from '../assets/server-rack.webp'
+import Logo from '../components/Logo.tsx'
+import ThemeToggle from '../components/ThemeToggle.tsx'
+import { fonts } from '../theme.ts'
+import { safeRedirect } from '../utils/safeRedirect.ts'
 
 export default function LoginPage() {
   const { token, login } = useAuth()
@@ -26,20 +28,20 @@ export default function LoginPage() {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
-  const [fieldErrors, setFieldErrors] = useState({})
+  const [fieldErrors, setFieldErrors] = useState<{ email?: string; password?: string }>({})
   const [error, setError] = useState('')
   const [submitting, setSubmitting] = useState(false)
 
-  const destination = safeRedirect(location.state?.from)
+  const destination = safeRedirect((location.state as { from?: unknown } | null)?.from)
   if (token) return <Navigate to={destination} replace />
 
   const expired = searchParams.get('expired') === '1' && !error
 
-  async function handleSubmit(event) {
+  async function handleSubmit(event: FormEvent) {
     event.preventDefault()
     if (submitting) return
 
-    const missing = {}
+    const missing: typeof fieldErrors = {}
     if (!email.trim()) missing.email = 'Enter your email address'
     if (!password) missing.password = 'Enter your password'
     setFieldErrors(missing)
@@ -63,26 +65,55 @@ export default function LoginPage() {
       sx={{
         minHeight: '100vh',
         bgcolor: 'background.default',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        px: 2,
-        py: 6,
+        display: 'grid',
+        gridTemplateColumns: { xs: '1fr', md: 'minmax(0, 5fr) minmax(0, 6fr)' },
       }}
     >
-      <Box sx={{ width: '100%', maxWidth: 400 }}>
-        <Box sx={{ mb: 3, display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
-          <Logo height={60} />
-          <Typography variant="body2" color="text.secondary" sx={{ mt: 1.5 }}>
-            Cloud Support · Support team console
+      <Box
+        sx={{
+          position: 'relative',
+          overflow: 'hidden',
+          bgcolor: 'band.main',
+          color: 'band.text',
+          px: { xs: 3, sm: 5, md: 6 },
+          py: { xs: 3, md: 6 },
+          display: 'flex',
+          flexDirection: 'column',
+          justifyContent: 'space-between',
+          // A CSS background inside a media query, so phones never download the photo
+          backgroundImage: {
+            md: `linear-gradient(180deg, rgba(42, 15, 68, 0.55) 0%, rgba(30, 10, 50, 0.92) 70%), url(${serverRack})`,
+          },
+          backgroundSize: 'cover',
+          backgroundPosition: 'center',
+        }}
+      >
+        <Logo variant="white" height={28} />
+        <Box sx={{ display: { xs: 'none', md: 'block' }, maxWidth: 420 }}>
+          <Typography
+            component="p"
+            sx={{ fontFamily: fonts.display, fontSize: '2.25rem', fontWeight: 700, lineHeight: 1.15, letterSpacing: '-0.02em' }}
+          >
+            Every customer request, from the first message to resolved.
+          </Typography>
+          <Typography sx={{ mt: 2, color: 'band.muted' }}>
+            The CompWeb Cloud Support console for the support team.
           </Typography>
         </Box>
+      </Box>
 
-        <Paper variant="outlined" sx={{ p: { xs: 3, sm: 4 } }}>
-          <Typography variant="h1" sx={{ fontSize: '1.375rem' }}>
-            Log in
-          </Typography>
-          <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5, mb: 3 }}>
+      <Box
+        sx={{
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          px: { xs: 2, sm: 4 },
+          py: { xs: 5, md: 6 },
+        }}
+      >
+        <Box sx={{ width: '100%', maxWidth: 400 }}>
+          <Typography variant="h1">Log in</Typography>
+          <Typography color="text.secondary" sx={{ mt: 0.75, mb: 4 }}>
             Use your support team account.
           </Typography>
 
@@ -128,6 +159,7 @@ export default function LoginPage() {
                         edge="end"
                         onClick={() => setShowPassword((shown) => !shown)}
                         aria-label={showPassword ? 'Hide password' : 'Show password'}
+                        sx={{ width: 44, height: 44 }}
                       >
                         {showPassword ? <VisibilityOffOutlinedIcon /> : <VisibilityOutlinedIcon />}
                       </IconButton>
@@ -141,23 +173,25 @@ export default function LoginPage() {
               variant="contained"
               size="large"
               disabled={submitting}
-              startIcon={submitting ? <CircularProgress size={18} color="inherit" /> : null}
+              startIcon={submitting ? <CircularProgress size={18} color="inherit" aria-hidden /> : null}
+              sx={{ mt: 0.5 }}
             >
               {submitting ? 'Logging in…' : 'Log in'}
             </Button>
           </Box>
-        </Paper>
 
-        {usingMocks && (
-          <Typography variant="body2" color="text.secondary" sx={{ mt: 2, textAlign: 'center' }}>
-            Mock data is on. Log in with
-            <br />
-            <strong>admin@compwebsol.in</strong> / <strong>admin123</strong>
-          </Typography>
-        )}
-        <Typography variant="caption" color="text.secondary" component="p" sx={{ mt: 3, textAlign: 'center' }}>
-          For CompWeb support staff only.
-        </Typography>
+          {usingMocks && (
+            <Alert severity="info" variant="outlined" sx={{ mt: 3 }}>
+              Mock data is on. Log in with <strong>admin@compwebsol.in</strong> and <strong>admin123</strong>.
+            </Alert>
+          )}
+          <Box sx={{ mt: 4, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 2 }}>
+            <Typography variant="body2" color="text.secondary">
+              For CompWeb support staff only.
+            </Typography>
+            <ThemeToggle color="default" />
+          </Box>
+        </Box>
       </Box>
     </Box>
   )

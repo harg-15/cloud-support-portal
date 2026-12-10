@@ -1,12 +1,21 @@
 import { useEffect, useState } from 'react'
 import InputAdornment from '@mui/material/InputAdornment'
 import TextField from '@mui/material/TextField'
+import type { SxProps, Theme } from '@mui/material/styles'
 import SearchIcon from '@mui/icons-material/Search'
 
 const DEBOUNCE_MS = 400
 
 /** Search box that reports its value after the user stops typing. */
-export default function SearchField({ value, onSearch, label, placeholder, sx }) {
+interface Props {
+  value: string
+  onSearch: (value: string) => void
+  label: string
+  placeholder?: string
+  sx?: SxProps<Theme>
+}
+
+export default function SearchField({ value, onSearch, label, placeholder, sx }: Props) {
   const [draft, setDraft] = useState(value)
   const [lastValue, setLastValue] = useState(value)
 

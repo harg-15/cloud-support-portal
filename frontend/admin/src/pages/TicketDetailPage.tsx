@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react'
-import { useLocation, useNavigate, useParams } from 'react-router-dom'
+import { Link as RouterLink, useLocation, useNavigate, useParams } from 'react-router-dom'
 import Alert from '@mui/material/Alert'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
@@ -12,27 +12,28 @@ import Typography from '@mui/material/Typography'
 import ArrowBackIcon from '@mui/icons-material/ArrowBack'
 import DeleteOutlinedIcon from '@mui/icons-material/DeleteOutlined'
 import EditOutlinedIcon from '@mui/icons-material/EditOutlined'
-import { getTicket } from '../api/tickets.js'
-import AttachmentGallery from '../components/AttachmentGallery.jsx'
-import DeleteTicketDialog from '../components/DeleteTicketDialog.jsx'
-import DetailList from '../components/DetailList.jsx'
-import EditTicketDialog from '../components/EditTicketDialog.jsx'
-import PriorityChip from '../components/PriorityChip.jsx'
-import SectionCard from '../components/SectionCard.jsx'
-import StatusChanger from '../components/StatusChanger.jsx'
-import StatusChip from '../components/StatusChip.jsx'
-import TicketComments from '../components/TicketComments.jsx'
-import useRequest from '../hooks/useRequest.js'
-import { formatDateTime } from '../utils/format.js'
-import { COMPLAINT_TYPES, statusLabel } from '../utils/labels.js'
+import { getTicket } from '../api/tickets.ts'
+import AttachmentGallery from '../components/AttachmentGallery.tsx'
+import DeleteTicketDialog from '../components/DeleteTicketDialog.tsx'
+import DetailList from '../components/DetailList.tsx'
+import EditTicketDialog from '../components/EditTicketDialog.tsx'
+import PriorityChip from '../components/PriorityChip.tsx'
+import SectionCard from '../components/SectionCard.tsx'
+import StatusChanger from '../components/StatusChanger.tsx'
+import StatusChip from '../components/StatusChip.tsx'
+import TicketComments from '../components/TicketComments.tsx'
+import useRequest from '../hooks/useRequest.ts'
+import { formatDateTime } from '../utils/format.ts'
+import { COMPLAINT_TYPES, statusLabel } from '../utils/labels.ts'
+import { fonts } from '../theme.ts'
+import type { ApiProblem, Ticket } from '../types.ts'
 
-const MONO = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace'
 
 function BackButton() {
   const navigate = useNavigate()
   const location = useLocation()
   // Coming from the list, going back restores its filters, page and scroll position
-  const goBack = () => (location.state?.fromList ? navigate(-1) : navigate('/tickets'))
+  const goBack = () => ((location.state as { fromList?: boolean } | null)?.fromList ? navigate(-1) : navigate('/tickets'))
 
   return (
     <Button
@@ -49,28 +50,29 @@ function BackButton() {
 function LoadingState() {
   return (
     <Box aria-busy="true" aria-label="Loading ticket">
-      <Skeleton width={260} height={40} />
+      <Skeleton width={260} height={44} />
+      <Skeleton width={420} height={28} />
       <Skeleton width={340} sx={{ mb: 3 }} />
       <Box sx={{ display: 'grid', gap: 3, gridTemplateColumns: { md: 'minmax(0, 1fr) 340px' } }}>
-        <Skeleton variant="rounded" height={320} />
-        <Skeleton variant="rounded" height={320} />
+        <Skeleton variant="rounded" height={320} sx={{ borderRadius: 3 }} />
+        <Skeleton variant="rounded" height={320} sx={{ borderRadius: 3 }} />
       </Box>
     </Box>
   )
 }
 
 export default function TicketDetailPage() {
-  const { id } = useParams()
+  const { id = '' } = useParams()
   const load = useCallback(() => getTicket(id), [id])
   const { data, error, retry, setData } = useRequest(load)
-  const [toast, setToast] = useState(null)
-  const [dialog, setDialog] = useState(null) // 'edit' | 'delete' | null
+  const [toast, setToast] = useState<{ severity: 'success' | 'error'; message: string } | null>(null)
+  const [dialog, setDialog] = useState<'edit' | 'delete' | null>(null)
   const navigate = useNavigate()
 
   const ticket = data && String(data.id) === id ? data : null
 
   const handleChanged = useCallback(
-    (updated) => {
+    (updated: Ticket) => {
       setData(updated)
       setToast({ severity: 'success', message: `Status changed to ${statusLabel(updated.status)}.` })
     },
@@ -78,7 +80,7 @@ export default function TicketDetailPage() {
   )
 
   const handleError = useCallback(
-    (problem) => {
+    (problem: ApiProblem) => {
       setToast({ severity: 'error', message: problem.detail })
       // Someone else may have changed the ticket; show its current state
       if (problem.status === 409) retry()
@@ -87,7 +89,7 @@ export default function TicketDetailPage() {
   )
 
   const handleSaved = useCallback(
-    (updated) => {
+    (updated: Ticket) => {
       setData(updated)
       setDialog(null)
       setToast({ severity: 'success', message: 'Ticket updated.' })
@@ -95,7 +97,7 @@ export default function TicketDetailPage() {
     [setData],
   )
 
-  const handleCommentAdded = useCallback((message) => setToast({ severity: 'success', message }), [])
+  const handleCommentAdded = useCallback((message: string) => setToast({ severity: 'success', message }), [])
 
   const handleDeleted = useCallback(() => {
     navigate('/tickets', { state: { notice: `Ticket ${data?.ticketNo ?? ''} deleted.` } })
@@ -105,13 +107,14 @@ export default function TicketDetailPage() {
     return (
       <>
         <BackButton />
-        <Paper variant="outlined" sx={{ p: { xs: 3, sm: 5 }, textAlign: 'center' }}>
-          <Typography variant="h1" sx={{ fontSize: '1.375rem' }}>
-            Ticket not found
-          </Typography>
+        <Paper variant="outlined" sx={{ p: { xs: 3, sm: 6 }, textAlign: 'center', borderRadius: 3 }}>
+          <Typography variant="h1">Ticket not found</Typography>
           <Typography color="text.secondary" sx={{ mt: 1 }}>
             It may have been deleted, or the link is wrong.
           </Typography>
+          <Button component={RouterLink} to="/tickets" variant="contained" sx={{ mt: 3 }}>
+            Go to support requests
+          </Button>
         </Paper>
       </>
     )
@@ -151,46 +154,49 @@ export default function TicketDetailPage() {
     <>
       <BackButton />
 
-      <Box component="header" sx={{ mb: 3 }}>
-        <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 1.5 }}>
-          <Typography variant="h1" sx={{ fontFamily: MONO, fontSize: { xs: '1.3rem', sm: '1.5rem' } }}>
-            {ticket.ticketNo}
+      <Box
+        component="header"
+        sx={{
+          mb: { xs: 3, md: 4 },
+          display: 'flex',
+          flexWrap: 'wrap',
+          alignItems: 'flex-start',
+          justifyContent: 'space-between',
+          gap: 2,
+        }}
+      >
+        <Box sx={{ minWidth: 0, flex: '1 1 420px' }}>
+          <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 1.5 }}>
+            <Typography
+              variant="h1"
+              sx={{ fontFamily: fonts.display, fontVariantNumeric: 'tabular-nums', fontSize: { xs: '1.5rem', sm: '1.75rem' } }}
+            >
+              {ticket.ticketNo}
+            </Typography>
+            <StatusChip status={ticket.status} size="medium" />
+            <PriorityChip priority={ticket.priority} size="medium" suffix=" priority" />
+          </Box>
+          <Typography sx={{ mt: 1, fontSize: '1.125rem', fontWeight: 500, overflowWrap: 'anywhere' }}>
+            {ticket.subject}
           </Typography>
-          <StatusChip status={ticket.status} size="medium" />
-          <PriorityChip priority={ticket.priority} size="medium" suffix=" priority" />
+          <Typography variant="body2" color="text.secondary" sx={{ mt: 0.75 }}>
+            {ticket.customerName}, {ticket.organizationName}. Created {formatDateTime(ticket.createdAt)}, updated{' '}
+            {formatDateTime(ticket.updatedAt)}.
+          </Typography>
         </Box>
-        <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, mt: 1.5 }}>
+        <Box sx={{ display: 'flex', gap: 1, flexShrink: 0 }}>
           <Tooltip title={closed ? "A closed ticket can't be edited" : ''}>
             {/* span: a disabled button can't show a tooltip by itself */}
             <span>
-              <Button
-                variant="outlined"
-                size="small"
-                startIcon={<EditOutlinedIcon />}
-                disabled={closed}
-                onClick={() => setDialog('edit')}
-              >
+              <Button variant="outlined" startIcon={<EditOutlinedIcon />} disabled={closed} onClick={() => setDialog('edit')}>
                 Edit
               </Button>
             </span>
           </Tooltip>
-          <Button
-            variant="outlined"
-            size="small"
-            color="error"
-            startIcon={<DeleteOutlinedIcon />}
-            onClick={() => setDialog('delete')}
-          >
+          <Button variant="outlined" color="error" startIcon={<DeleteOutlinedIcon />} onClick={() => setDialog('delete')}>
             Delete
           </Button>
         </Box>
-        <Typography variant="body2" color="text.secondary" sx={{ mt: 1.5 }}>
-          Created {formatDateTime(ticket.createdAt)}
-          <Box component="span" sx={{ mx: 1 }} aria-hidden>
-            ·
-          </Box>
-          Updated {formatDateTime(ticket.updatedAt)}
-        </Typography>
       </Box>
 
       <Box
@@ -209,7 +215,6 @@ export default function TicketDetailPage() {
             <DetailList
               items={[
                 ['Type', COMPLAINT_TYPES[ticket.complaintType] ?? ticket.complaintType],
-                ['Subject', <strong key="subject">{ticket.subject}</strong>],
               ]}
             />
             <Typography
@@ -271,7 +276,7 @@ export default function TicketDetailPage() {
                       ))}
                     </Box>
                   ) : (
-                    <Box key="cc" component="span" sx={{ color: 'text.disabled' }}>
+                    <Box key="cc" component="span" sx={{ color: 'text.secondary' }}>
                       None
                     </Box>
                   ),
@@ -290,8 +295,8 @@ export default function TicketDetailPage() {
           <SectionCard title="Cloud account">
             <DetailList
               items={[
-                ['Username', <Box key="user" component="span" sx={{ fontFamily: MONO }}>{ticket.cloudUsername}</Box>],
-                ['Server', <Box key="server" component="span" sx={{ fontFamily: MONO }}>{ticket.serverNameOrIp}</Box>],
+                ['Username', ticket.cloudUsername],
+                ['Server', ticket.serverNameOrIp],
               ]}
             />
           </SectionCard>

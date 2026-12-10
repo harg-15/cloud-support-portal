@@ -4,26 +4,35 @@ import Alert from '@mui/material/Alert'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
 import ButtonBase from '@mui/material/ButtonBase'
-import List from '@mui/material/List'
-import ListItemButton from '@mui/material/ListItemButton'
 import Paper from '@mui/material/Paper'
 import Skeleton from '@mui/material/Skeleton'
 import Typography from '@mui/material/Typography'
-import { alpha } from '@mui/material/styles'
+import { keyframes } from '@mui/material/styles'
+import type { SvgIconComponent } from '@mui/icons-material'
 import ChevronRightIcon from '@mui/icons-material/ChevronRight'
 import ConfirmationNumberOutlinedIcon from '@mui/icons-material/ConfirmationNumberOutlined'
 import LockOutlinedIcon from '@mui/icons-material/LockOutlined'
 import PendingOutlinedIcon from '@mui/icons-material/PendingOutlined'
 import RadioButtonUncheckedIcon from '@mui/icons-material/RadioButtonUnchecked'
 import TaskAltIcon from '@mui/icons-material/TaskAlt'
-import { getDashboardSummary, listTickets } from '../api/tickets.js'
-import PageHeader from '../components/PageHeader.jsx'
-import StatusChip from '../components/StatusChip.jsx'
-import useRequest, { AUTO_REFRESH_MS } from '../hooks/useRequest.js'
-import { formatDateTime } from '../utils/format.js'
-import { STATUSES, TOTAL_TONE } from '../utils/labels.js'
+import { getDashboardSummary, listTickets } from '../api/tickets.ts'
+import PageHeader from '../components/PageHeader.tsx'
+import StatusChip from '../components/StatusChip.tsx'
+import useCountUp from '../hooks/useCountUp.ts'
+import useRequest, { AUTO_REFRESH_MS } from '../hooks/useRequest.ts'
+import { fonts } from '../theme.ts'
+import type { DashboardSummary, TicketListItem, TicketStatus } from '../types.ts'
+import { formatDateTime } from '../utils/format.ts'
+import { STATUSES, toneSx } from '../utils/labels.ts'
 
-const CARDS = [
+interface Card {
+  key: keyof DashboardSummary
+  label: string
+  status: TicketStatus | null
+  icon: SvgIconComponent
+}
+
+const CARDS: Card[] = [
   { key: 'total', label: 'Total', status: null, icon: ConfirmationNumberOutlinedIcon },
   { key: 'open', label: 'Open', status: 'OPEN', icon: RadioButtonUncheckedIcon },
   { key: 'inProgress', label: 'In Progress', status: 'IN_PROGRESS', icon: PendingOutlinedIcon },
@@ -31,148 +40,247 @@ const CARDS = [
   { key: 'closed', label: 'Closed', status: 'CLOSED', icon: LockOutlinedIcon },
 ]
 
-function toneFor(status) {
-  const tone = status ? STATUSES[status].tone : TOTAL_TONE
-  return { main: tone.dot, soft: tone.background, text: tone.text }
+const STATUS_CARDS = CARDS.filter((card): card is Card & { status: TicketStatus } => card.status !== null)
+
+const pulse = keyframes`
+  0% { box-shadow: 0 0 0 0 rgba(34, 197, 94, 0.55); }
+  70% { box-shadow: 0 0 0 7px rgba(34, 197, 94, 0); }
+  100% { box-shadow: 0 0 0 0 rgba(34, 197, 94, 0); }
+`
+
+function LiveIndicator() {
+  return (
+    <Box
+      component="span"
+      sx={{ display: 'inline-flex', alignItems: 'center', gap: 1, color: 'text.secondary', fontSize: '0.875rem' }}
+    >
+      <Box
+        component="span"
+        aria-hidden
+        sx={{
+          width: 8,
+          height: 8,
+          borderRadius: '50%',
+          bgcolor: '#22c55e',
+          animation: `${pulse} 2s ease-out infinite`,
+        }}
+      />
+      Updates every {AUTO_REFRESH_MS / 1000} seconds
+    </Box>
+  )
 }
 
-function StatCard({ card, value, total, loading }) {
+function StatCard({ card, value, total, loading }: { card: Card; value: number; total: number; loading: boolean }) {
   const Icon = card.icon
   const share = card.status && total ? Math.round((value / total) * 100) : null
+  const isTotal = card.status === null
+  const tone = card.status ? STATUSES[card.status].tone : null
+  const shown = useCountUp(value)
 
   return (
     <ButtonBase
       component={RouterLink}
       to={card.status ? `/tickets?status=${card.status}` : '/tickets'}
-      aria-label={`${card.label}: ${loading ? 'loading' : value} tickets`}
-      sx={(theme) => ({
+      sx={{
         display: 'block',
         textAlign: 'left',
         p: 2.5,
-        bgcolor: 'background.paper',
+        borderRadius: 3,
         border: 1,
-        borderColor: 'divider',
-        borderRadius: 1,
-        transition: 'border-color 120ms, box-shadow 120ms',
-        '&:hover, &.Mui-focusVisible': {
-          borderColor: toneFor(card.status).main,
-          boxShadow: `0 1px 3px ${alpha(theme.palette.common.black, 0.08)}`,
-        },
-      })}
+        transition: 'border-color 150ms ease-out, transform 150ms ease-out',
+        '&:hover': { transform: 'translateY(-1px)' },
+        '&.Mui-focusVisible': { outline: '2px solid', outlineColor: 'primary.main', outlineOffset: 2 },
+        ...(isTotal
+          ? { bgcolor: '#491e72', color: 'band.text', borderColor: 'transparent' }
+          : { bgcolor: 'background.paper', borderColor: 'divider', '&:hover': { borderColor: 'text.secondary', transform: 'translateY(-1px)' } }),
+      }}
     >
-      <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-        <Typography variant="body2" color="text.secondary" sx={{ fontWeight: 500 }}>
+      <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1 }}>
+        <Typography variant="body2" sx={{ fontWeight: 600, color: isTotal ? 'band.muted' : 'text.secondary' }}>
           {card.label}
         </Typography>
         <Box
-          sx={{
-            width: 32,
-            height: 32,
-            borderRadius: 1,
-            display: 'grid',
-            placeItems: 'center',
-            bgcolor: toneFor(card.status).soft,
-            color: toneFor(card.status).text,
-          }}
+          sx={[
+            { width: 32, height: 32, borderRadius: '50%', display: 'grid', placeItems: 'center' },
+            ...(tone ? toneSx(tone, { bgcolor: 'background', color: 'text' }) : [{ bgcolor: 'rgba(255, 255, 255, 0.14)' }]),
+          ]}
         >
-          <Icon sx={{ fontSize: 18 }} />
+          <Icon sx={{ fontSize: 18 }} aria-hidden />
         </Box>
       </Box>
       <Typography
         component="p"
-        sx={{ fontSize: '1.875rem', fontWeight: 600, mt: 1, fontVariantNumeric: 'tabular-nums' }}
+        sx={{ fontFamily: fonts.display, fontSize: '2.25rem', fontWeight: 700, lineHeight: 1.15, mt: 1.5, fontVariantNumeric: 'tabular-nums' }}
       >
-        {loading ? <Skeleton width={56} /> : value}
+        {loading ? <Skeleton width={56} sx={isTotal ? { bgcolor: 'rgba(255, 255, 255, 0.16)' } : undefined} /> : shown}
       </Typography>
-      <Typography variant="caption" color="text.secondary" component="p" sx={{ minHeight: 20 }}>
-        {loading ? <Skeleton width={90} /> : share !== null ? `${share}% of all tickets` : 'All support requests'}
+      <Typography
+        variant="body2"
+        component="p"
+        sx={{ mt: 0.25, minHeight: 21, color: isTotal ? 'band.muted' : 'text.secondary' }}
+      >
+        {loading ? ' ' : share !== null ? `${share}% of all tickets` : 'All support requests'}
       </Typography>
     </ButtonBase>
   )
 }
 
-function RecentTickets({ tickets, loading }) {
+function StatusBreakdown({ summary }: { summary?: DashboardSummary }) {
+  const total = summary?.total ?? 0
+  const parts = STATUS_CARDS.map((card) => ({ ...card, value: summary?.[card.key] ?? 0 }))
+
   return (
-    <Paper variant="outlined">
+    <Paper variant="outlined" component="section" aria-labelledby="breakdown-title" sx={{ borderRadius: 3, p: 2.5 }}>
+      <Typography variant="h2" id="breakdown-title">
+        Status breakdown
+      </Typography>
+      <Typography variant="body2" color="text.secondary" sx={{ mt: 0.25 }}>
+        Share of all {summary ? total : ''} tickets by status
+      </Typography>
+
+      {/* The bar repeats the legend below it, so screen readers get the legend only */}
+      <Box
+        aria-hidden
+        sx={{ mt: 2.5, height: 14, borderRadius: 999, overflow: 'hidden', display: 'flex', gap: '2px', bgcolor: 'divider' }}
+      >
+        {summary &&
+          total > 0 &&
+          parts
+            .filter((part) => part.value > 0)
+            .map((part) => (
+              <Box
+                key={part.key}
+                data-testid={`bar-${part.key}`}
+                sx={[
+                  { width: `${(part.value / total) * 100}%`, transition: 'width 300ms ease-out' },
+                  ...toneSx(STATUSES[part.status].tone, { bgcolor: 'dot' }),
+                ]}
+              />
+            ))}
+      </Box>
+
+      <Box component="ul" sx={{ listStyle: 'none', m: 0, p: 0, mt: 2.5, display: 'grid', gap: 1.25 }}>
+        {parts.map((part) => (
+          <Box component="li" key={part.key} sx={{ display: 'flex', alignItems: 'center', gap: 1.25 }}>
+            <Box
+              aria-hidden
+              sx={[{ width: 10, height: 10, borderRadius: '3px', flexShrink: 0 }, ...toneSx(STATUSES[part.status].tone, { bgcolor: 'dot' })]}
+            />
+            <Typography variant="body2" sx={{ flex: 1 }}>
+              {part.label}
+            </Typography>
+            <Typography variant="body2" sx={{ fontWeight: 600, fontVariantNumeric: 'tabular-nums' }}>
+              {summary ? part.value : '–'}
+            </Typography>
+            <Typography
+              variant="body2"
+              color="text.secondary"
+              sx={{ width: 44, textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}
+            >
+              {summary && total ? `${Math.round((part.value / total) * 100)}%` : ''}
+            </Typography>
+          </Box>
+        ))}
+      </Box>
+    </Paper>
+  )
+}
+
+function RecentTickets({ tickets, loading }: { tickets?: TicketListItem[]; loading: boolean }) {
+  return (
+    <Paper variant="outlined" component="section" aria-labelledby="recent-title" sx={{ borderRadius: 3, overflow: 'hidden' }}>
       <Box
         sx={{
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'space-between',
           px: 2.5,
-          py: 1.75,
+          minHeight: 60,
           borderBottom: 1,
           borderColor: 'divider',
         }}
       >
-        <Typography variant="h2">Recent tickets</Typography>
+        <Typography variant="h2" id="recent-title">
+          Recent tickets
+        </Typography>
         <Button component={RouterLink} to="/tickets" size="small" endIcon={<ChevronRightIcon />}>
           View all
         </Button>
       </Box>
 
       {loading && !tickets ? (
-        <Box sx={{ px: 2.5, py: 1 }}>
+        <Box aria-busy="true" aria-label="Loading recent tickets">
           {Array.from({ length: 5 }, (_, i) => (
-            <Box key={i} sx={{ py: 1.25 }}>
+            <Box key={i} sx={{ px: 2.5, py: 1.5, height: 72, borderTop: i ? 1 : 0, borderColor: 'divider' }}>
               <Skeleton width="45%" />
-              <Skeleton width="30%" height={18} />
+              <Skeleton width="30%" />
             </Box>
           ))}
         </Box>
       ) : tickets?.length ? (
-        <List disablePadding>
+        <Box component="ul" sx={{ listStyle: 'none', m: 0, p: 0 }}>
           {tickets.map((ticket) => (
-            <ListItemButton
-              key={ticket.id}
-              component={RouterLink}
-              to={`/tickets/${ticket.id}`}
-              divider
-              sx={{
-                px: 2.5,
-                py: 1.5,
-                gap: 2,
-                display: 'flex',
-                flexWrap: { xs: 'wrap', sm: 'nowrap' },
-                '&:last-of-type': { borderBottom: 0 },
-              }}
-            >
-              <Box sx={{ minWidth: 0, flex: 1 }}>
-                <Typography sx={{ fontWeight: 500 }} noWrap>
-                  {ticket.subject}
-                </Typography>
-                <Typography variant="body2" color="text.secondary" noWrap>
-                  <Box component="span" sx={{ fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace' }}>
-                    {ticket.ticketNo}
-                  </Box>
-                  {' · '}
-                  {ticket.customerName}
-                </Typography>
-              </Box>
-              <Box
+            <Box component="li" key={ticket.id} sx={{ '& + &': { borderTop: 1, borderColor: 'divider' } }}>
+              <ButtonBase
+                component={RouterLink}
+                to={`/tickets/${ticket.id}`}
                 sx={{
-                  display: 'flex',
-                  alignItems: 'center',
+                  width: '100%',
+                  px: 2.5,
+                  py: 1.5,
+                  minHeight: 72,
                   gap: 2,
-                  flexShrink: 0,
-                  justifyContent: { xs: 'space-between', sm: 'flex-end' },
-                  width: { xs: '100%', sm: 'auto' },
+                  display: 'flex',
+                  flexWrap: { xs: 'wrap', sm: 'nowrap' },
+                  justifyContent: 'flex-start',
+                  textAlign: 'left',
+                  transition: 'background-color 150ms ease-out',
+                  '&:hover': { bgcolor: 'action.hover' },
+                  '&.Mui-focusVisible': { bgcolor: 'action.focus' },
                 }}
               >
-                <Typography variant="body2" color="text.secondary" sx={{ whiteSpace: 'nowrap' }}>
-                  {formatDateTime(ticket.createdAt)}
-                </Typography>
-                <Box sx={{ minWidth: 112, display: 'flex', justifyContent: 'flex-end' }}>
-                  <StatusChip status={ticket.status} />
+                <Box sx={{ minWidth: 0, flex: 1 }}>
+                  <Typography sx={{ fontWeight: 600 }} noWrap>
+                    {ticket.subject}
+                  </Typography>
+                  <Typography variant="body2" color="text.secondary" noWrap>
+                    <Box component="span" sx={{ fontWeight: 600, color: 'primary.main', fontVariantNumeric: 'tabular-nums' }}>
+                      {ticket.ticketNo}
+                    </Box>
+                    <Box component="span" sx={{ mx: 1 }} aria-hidden>
+                      /
+                    </Box>
+                    {ticket.customerName}
+                  </Typography>
                 </Box>
-              </Box>
-            </ListItemButton>
+                <Box
+                  sx={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 2,
+                    flexShrink: 0,
+                    justifyContent: { xs: 'space-between', sm: 'flex-end' },
+                    width: { xs: '100%', sm: 'auto' },
+                  }}
+                >
+                  <Typography variant="body2" color="text.secondary" sx={{ whiteSpace: 'nowrap' }}>
+                    {formatDateTime(ticket.createdAt)}
+                  </Typography>
+                  <Box sx={{ minWidth: 104, display: 'flex', justifyContent: 'flex-end' }}>
+                    <StatusChip status={ticket.status} />
+                  </Box>
+                </Box>
+              </ButtonBase>
+            </Box>
           ))}
-        </List>
+        </Box>
       ) : (
-        <Typography color="text.secondary" sx={{ px: 2.5, py: 4, textAlign: 'center' }}>
-          No tickets yet.
-        </Typography>
+        <Box sx={{ px: 2.5, py: 6, textAlign: 'center' }}>
+          <Typography sx={{ fontWeight: 600 }}>No tickets yet</Typography>
+          <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
+            New requests from the customer portal show up here within seconds.
+          </Typography>
+        </Box>
       )}
     </Paper>
   )
@@ -192,7 +300,7 @@ export default function DashboardPage() {
 
   return (
     <>
-      <PageHeader title="Dashboard" subtitle="Where things stand across all support requests." />
+      <PageHeader title="Dashboard" subtitle="Where things stand across all support requests." actions={<LiveIndicator />} />
 
       {error && (
         <Alert
@@ -234,7 +342,17 @@ export default function DashboardPage() {
         ))}
       </Box>
 
-      <RecentTickets tickets={recent.data?.content} loading={recent.loading} />
+      <Box
+        sx={{
+          display: 'grid',
+          gap: 3,
+          alignItems: 'start',
+          gridTemplateColumns: { xs: 'minmax(0, 1fr)', lg: 'minmax(0, 1fr) 340px' },
+        }}
+      >
+        <RecentTickets tickets={recent.data?.content} loading={recent.loading} />
+        <StatusBreakdown summary={summary.data} />
+      </Box>
     </>
   )
 }

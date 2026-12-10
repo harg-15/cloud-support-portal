@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Link as RouterLink, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
-import { DataGrid } from '@mui/x-data-grid'
+import { DataGrid, type GridColDef, type GridSortDirection } from '@mui/x-data-grid'
 import Alert from '@mui/material/Alert'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
@@ -15,19 +15,28 @@ import useMediaQuery from '@mui/material/useMediaQuery'
 import { useTheme } from '@mui/material/styles'
 import AttachFileIcon from '@mui/icons-material/AttachFile'
 import FilterAltOffOutlinedIcon from '@mui/icons-material/FilterAltOffOutlined'
-import { listTickets } from '../api/tickets.js'
-import PageHeader from '../components/PageHeader.jsx'
-import PriorityChip from '../components/PriorityChip.jsx'
-import SearchField from '../components/SearchField.jsx'
-import StatusChip from '../components/StatusChip.jsx'
-import useRequest, { AUTO_REFRESH_MS } from '../hooks/useRequest.js'
-import { formatDateTime } from '../utils/format.js'
-import { PRIORITIES, STATUSES } from '../utils/labels.js'
-import { PAGE_SIZES, readTicketQuery, writeTicketQuery } from '../utils/ticketQuery.js'
+import { listTickets } from '../api/tickets.ts'
+import PageHeader from '../components/PageHeader.tsx'
+import PriorityChip from '../components/PriorityChip.tsx'
+import SearchField from '../components/SearchField.tsx'
+import StatusChip from '../components/StatusChip.tsx'
+import useRequest, { AUTO_REFRESH_MS } from '../hooks/useRequest.ts'
+import { formatDateTime } from '../utils/format.ts'
+import { PRIORITIES, STATUSES } from '../utils/labels.ts'
+import { PAGE_SIZES, readTicketQuery, writeTicketQuery } from '../utils/ticketQuery.ts'
+import TicketCards from '../components/TicketCards.tsx'
+import type { Priority, TicketListItem, TicketQuery, TicketStatus } from '../types.ts'
 
-const MONO = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace'
+const visuallyHidden = {
+  position: 'absolute',
+  width: '1px',
+  height: '1px',
+  overflow: 'hidden',
+  clip: 'rect(0 0 0 0)',
+  whiteSpace: 'nowrap',
+} as const
 
-function TicketLink({ row, children, sx }) {
+function TicketLink({ row, children }: { row: TicketListItem; children: ReactNode }) {
   return (
     <Link
       component={RouterLink}
@@ -35,14 +44,14 @@ function TicketLink({ row, children, sx }) {
       state={{ fromList: true }}
       underline="hover"
       onClick={(event) => event.stopPropagation()}
-      sx={{ fontFamily: MONO, fontSize: '0.8125rem', fontWeight: 500, ...sx }}
+      sx={{ fontWeight: 600, fontVariantNumeric: 'tabular-nums' }}
     >
       {children}
     </Link>
   )
 }
 
-function TwoLines({ primary, secondary }) {
+function TwoLines({ primary, secondary }: { primary: ReactNode; secondary: ReactNode }) {
   return (
     <Box sx={{ minWidth: 0, lineHeight: 1.35 }}>
       <Box sx={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{primary}</Box>
@@ -59,8 +68,8 @@ function TwoLines({ primary, secondary }) {
 }
 
 // Narrower screens fold columns together instead of scrolling sideways
-function buildColumns({ compact, inlineEmail }) {
-  const ticketColumn = compact
+function buildColumns({ compact, inlineEmail }: { compact: boolean; inlineEmail: boolean }): GridColDef<TicketListItem>[] {
+  const ticketColumn: GridColDef<TicketListItem> = compact
     ? {
         field: 'ticketNo',
         headerName: 'Ticket',
@@ -75,7 +84,7 @@ function buildColumns({ compact, inlineEmail }) {
         field: 'ticketNo',
         headerName: 'Ticket ID',
         width: 156,
-        renderCell: ({ row, value }) => <TicketLink row={row}>{value}</TicketLink>,
+        renderCell: ({ row }) => <TicketLink row={row}>{row.ticketNo}</TicketLink>,
       }
 
   return [
@@ -97,14 +106,14 @@ function buildColumns({ compact, inlineEmail }) {
       headerName: 'Priority',
       width: 96,
       sortable: false,
-      renderCell: ({ value }) => <PriorityChip priority={value} />,
+      renderCell: ({ row }) => <PriorityChip priority={row.priority} />,
     },
     {
       field: 'status',
       headerName: 'Status',
       width: 118,
       sortable: false,
-      renderCell: ({ value }) => <StatusChip status={value} />,
+      renderCell: ({ row }) => <StatusChip status={row.status} />,
     },
     {
       field: 'attachmentCount',
@@ -115,10 +124,12 @@ function buildColumns({ compact, inlineEmail }) {
       headerAlign: 'center',
       renderHeader: () => (
         <Tooltip title="Attachments">
-          <AttachFileIcon
-            aria-label="Attachments"
-            sx={{ fontSize: 18, transform: 'rotate(45deg)', color: 'text.secondary' }}
-          />
+          <Box component="span" sx={{ display: 'inline-flex' }}>
+            <AttachFileIcon aria-hidden sx={{ fontSize: 18, transform: 'rotate(45deg)', color: 'text.secondary' }} />
+            <Box component="span" sx={visuallyHidden}>
+              Attachments
+            </Box>
+          </Box>
         </Tooltip>
       ),
       renderCell: ({ value }) =>
@@ -141,12 +152,19 @@ function buildColumns({ compact, inlineEmail }) {
       field: 'createdAt',
       headerName: 'Created On',
       width: 176,
-      valueFormatter: (value) => formatDateTime(value),
+      valueFormatter: (value: string) => formatDateTime(value),
     },
   ]
 }
 
-function NoTickets({ filtered, onClear }) {
+declare module '@mui/x-data-grid' {
+  interface NoRowsOverlayPropsOverrides {
+    filtered: boolean
+    onClear: () => void
+  }
+}
+
+function NoTickets({ filtered = false, onClear }: { filtered?: boolean; onClear?: () => void }) {
   return (
     <Box sx={{ height: '100%', display: 'grid', placeItems: 'center', textAlign: 'center', p: 3 }}>
       <Box>
@@ -173,7 +191,7 @@ export default function TicketsPage() {
   const navigate = useNavigate()
   const location = useLocation()
   // A message handed over by another page, e.g. "Ticket … deleted." after a delete
-  const [notice, setNotice] = useState(location.state?.notice ?? null)
+  const [notice, setNotice] = useState<string | null>((location.state as { notice?: string } | null)?.notice ?? null)
   const theme = useTheme()
   const belowXl = useMediaQuery(theme.breakpoints.down('xl'))
   const belowLg = useMediaQuery(theme.breakpoints.down('lg'))
@@ -195,7 +213,7 @@ export default function TicketsPage() {
   const { data, loading, error, retry } = useRequest(load, { refreshEvery: AUTO_REFRESH_MS })
 
   const update = useCallback(
-    (changes, { replace = false } = {}) => {
+    (changes: Partial<TicketQuery>, { replace = false } = {}) => {
       // Any change other than paging starts again from the first page
       const resetPage = !('page' in changes)
       const next = { ...readTicketQuery(searchParams), ...changes, ...(resetPage && { page: 0 }) }
@@ -205,7 +223,7 @@ export default function TicketsPage() {
     [searchParams, navigate],
   )
 
-  const handleSearch = useCallback((value) => update({ search: value }, { replace: true }), [update])
+  const handleSearch = useCallback((value: string) => update({ search: value }, { replace: true }), [update])
 
   // A stale link can point past the last page, e.g. after filters shrink the list
   const totalPages = data?.page.totalPages ?? 0
@@ -218,12 +236,12 @@ export default function TicketsPage() {
   // Stable objects: the grid treats a new sortModel as a sort change and jumps to page 1
   const sortModel = useMemo(() => {
     const [field, direction] = sort.split(',')
-    return [{ field, sort: direction }]
+    return [{ field, sort: direction as GridSortDirection }]
   }, [sort])
   const paginationModel = useMemo(() => ({ page, pageSize: size }), [page, size])
   const total = data?.page.totalElements
 
-  function openTicket(id) {
+  function openTicket(id: number | string) {
     navigate(`/tickets/${id}`, { state: { fromList: true } })
   }
 
@@ -258,7 +276,7 @@ export default function TicketsPage() {
         </Alert>
       )}
 
-      <Paper variant="outlined" sx={{ overflow: 'hidden' }}>
+      <Paper variant="outlined" sx={{ overflow: 'hidden', borderRadius: 3 }}>
         <Box
           role="search"
           sx={{
@@ -284,7 +302,7 @@ export default function TicketsPage() {
             fullWidth={false}
             label="Status"
             value={status}
-            onChange={(event) => update({ status: event.target.value })}
+            onChange={(event) => update({ status: event.target.value as TicketStatus | '' })}
             sx={{ minWidth: 150, flex: { xs: 1, sm: 'none' } }}
             slotProps={{ select: { displayEmpty: true }, inputLabel: { shrink: true } }}
           >
@@ -301,7 +319,7 @@ export default function TicketsPage() {
             fullWidth={false}
             label="Priority"
             value={priority}
-            onChange={(event) => update({ priority: event.target.value })}
+            onChange={(event) => update({ priority: event.target.value as Priority | '' })}
             sx={{ minWidth: 140, flex: { xs: 1, sm: 'none' } }}
             slotProps={{ select: { displayEmpty: true }, inputLabel: { shrink: true } }}
           >
@@ -322,6 +340,19 @@ export default function TicketsPage() {
           </Button>
         </Box>
 
+        {belowSm ? (
+          <TicketCards
+            tickets={data?.content}
+            loading={loading}
+            page={page}
+            totalPages={totalPages}
+            sort={sort}
+            filtered={filtered}
+            onPage={(next) => update({ page: next })}
+            onSort={(next) => update({ sort: next })}
+            onClear={clearFilters}
+          />
+        ) : (
         <DataGrid
           aria-label="Support requests"
           rows={data?.content ?? []}
@@ -342,7 +373,7 @@ export default function TicketsPage() {
           sortModel={sortModel}
           onSortModelChange={(model) => {
             const [first] = model
-            update({ sort: first ? `${first.field},${first.sort}` : 'createdAt,desc' })
+            update({ sort: first?.sort ? `${first.field},${first.sort}` : 'createdAt,desc' })
           }}
           columnVisibilityModel={{
             email: !belowXl,
@@ -361,17 +392,20 @@ export default function TicketsPage() {
           disableRowSelectionOnClick
           slots={{ noRowsOverlay: NoTickets }}
           slotProps={{ noRowsOverlay: { filtered, onClear: clearFilters } }}
-          sx={(t) => ({
+          sx={{
             border: 0,
             borderRadius: 0,
-            '--DataGrid-overlayHeight': '220px',
-            '--DataGrid-containerBackground': t.palette.grey[50],
-            '& .MuiDataGrid-columnHeaderTitle': { fontWeight: 600, color: t.palette.text.secondary },
+            '--DataGrid-overlayHeight': '240px',
+            '--DataGrid-containerBackground': 'var(--mui-palette-background-default)',
+            '--DataGrid-rowBorderColor': 'var(--mui-palette-divider)',
+            '& .MuiDataGrid-columnHeaderTitle': { fontWeight: 600, color: 'text.secondary' },
+            '& .MuiDataGrid-row:hover': { bgcolor: 'action.hover' },
             '& .MuiDataGrid-row': { cursor: 'pointer' },
             '& .cell--stack': { display: 'flex', alignItems: 'center' },
             '& .MuiDataGrid-cell:focus, & .MuiDataGrid-columnHeader:focus': { outlineOffset: -2 },
-          })}
+          }}
         />
+        )}
       </Paper>
 
       <Snackbar

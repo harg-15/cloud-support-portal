@@ -9,18 +9,19 @@ import Typography from '@mui/material/Typography'
 import LockOutlinedIcon from '@mui/icons-material/LockOutlined'
 import ReplyOutlinedIcon from '@mui/icons-material/ReplyOutlined'
 import SendOutlinedIcon from '@mui/icons-material/SendOutlined'
-import { parseApiError } from '../api/errors.js'
-import { addComment, listComments } from '../api/tickets.js'
-import useRequest from '../hooks/useRequest.js'
-import { formatDateTime } from '../utils/format.js'
-import { COMMENT_TYPES } from '../utils/labels.js'
-import SectionCard from './SectionCard.jsx'
-import SendReplyDialog from './SendReplyDialog.jsx'
+import { parseApiError } from '../api/errors.ts'
+import { addComment, listComments } from '../api/tickets.ts'
+import useRequest from '../hooks/useRequest.ts'
+import { formatDateTime } from '../utils/format.ts'
+import type { ApiProblem, CommentType, Ticket, TicketComment } from '../types.ts'
+import { COMMENT_TYPES, toneSx } from '../utils/labels.ts'
+import SectionCard from './SectionCard.tsx'
+import SendReplyDialog from './SendReplyDialog.tsx'
 
 const MAX_LENGTH = 5000
 const ICONS = { INTERNAL_NOTE: LockOutlinedIcon, CUSTOMER_REPLY: ReplyOutlinedIcon }
 
-function Comment({ comment }) {
+function Comment({ comment, last }: { comment: TicketComment; last: boolean }) {
   const { label, tone } = COMMENT_TYPES[comment.type]
   const Icon = ICONS[comment.type]
   const note = comment.type === 'INTERNAL_NOTE'
@@ -29,41 +30,64 @@ function Comment({ comment }) {
     <Box
       component="li"
       aria-label={`${label} by ${comment.authorName}`}
-      sx={{
-        listStyle: 'none',
-        borderLeft: 3,
-        borderColor: tone.dot,
-        // Notes get a tinted background, so they never pass for something the customer saw
-        bgcolor: note ? tone.background : 'transparent',
-        borderRadius: '0 4px 4px 0',
-        py: 1.25,
-        pl: 2,
-        pr: 1.5,
-      }}
+      sx={{ listStyle: 'none', display: 'grid', gridTemplateColumns: '32px minmax(0, 1fr)', columnGap: 1.5 }}
     >
-      <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', columnGap: 1.5, rowGap: 0.25 }}>
+      {/* The node and the line down to the next entry */}
+      <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
         <Box
-          component="span"
-          sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.5, color: tone.text, fontSize: '0.8125rem', fontWeight: 600 }}
+          sx={[
+            { width: 32, height: 32, borderRadius: '50%', display: 'grid', placeItems: 'center', border: 1, flexShrink: 0 },
+            ...toneSx(tone, { bgcolor: 'background', color: 'text', borderColor: 'border' }),
+          ]}
         >
           <Icon sx={{ fontSize: 16 }} aria-hidden />
-          {label}
         </Box>
-        <Typography variant="body2" sx={{ fontWeight: 500 }}>
-          {comment.authorName}
-        </Typography>
-        <Typography variant="body2" color="text.secondary" component="time" dateTime={comment.createdAt}>
-          {formatDateTime(comment.createdAt)}
-        </Typography>
+        {!last && <Box aria-hidden sx={{ width: '2px', flex: 1, bgcolor: 'divider', my: 0.5 }} />}
       </Box>
-      <Typography sx={{ mt: 0.5, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', lineHeight: 1.6 }}>
-        {comment.body}
-      </Typography>
+
+      <Box sx={{ pb: last ? 0 : 2.5, minWidth: 0 }}>
+        <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'baseline', columnGap: 1, rowGap: 0.25, minHeight: 32, pt: 0.5 }}>
+          <Typography variant="body2" sx={{ fontWeight: 600 }}>
+            {comment.authorName}
+          </Typography>
+          <Box component="span" sx={[{ fontSize: '0.8125rem', fontWeight: 600 }, ...toneSx(tone, { color: 'text' })]}>
+            {note ? 'added an internal note' : 'replied to the customer'}
+          </Box>
+          <Typography variant="body2" color="text.secondary" component="time" dateTime={comment.createdAt} sx={{ fontSize: '0.8125rem' }}>
+            {formatDateTime(comment.createdAt)}
+          </Typography>
+        </Box>
+        <Box
+          sx={[
+            {
+              mt: 0.75,
+              px: 2,
+              py: 1.5,
+              borderRadius: 2,
+              border: 1,
+              // Notes are tinted, so they never pass for something the customer saw
+              ...(note ? {} : { borderColor: 'divider', bgcolor: 'background.paper' }),
+            },
+            ...(note ? toneSx(tone, { bgcolor: 'background', borderColor: 'border' }) : []),
+          ]}
+        >
+          <Typography sx={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', lineHeight: 1.6, fontSize: '0.9375rem' }}>
+            {comment.body}
+          </Typography>
+        </Box>
+      </Box>
     </Box>
   )
 }
 
-function Timeline({ comments, loading, error, onRetry }) {
+interface TimelineProps {
+  comments?: TicketComment[]
+  loading: boolean
+  error: ApiProblem | null
+  onRetry: () => void
+}
+
+function Timeline({ comments, loading, error, onRetry }: TimelineProps) {
   if (error && !comments) {
     return (
       <Alert
@@ -86,7 +110,7 @@ function Timeline({ comments, loading, error, onRetry }) {
       </Box>
     )
   }
-  if (!comments.length) {
+  if (!comments?.length) {
     return (
       <Typography variant="body2" color="text.secondary">
         No notes or replies yet.
@@ -94,26 +118,32 @@ function Timeline({ comments, loading, error, onRetry }) {
     )
   }
   return (
-    <Box component="ol" aria-label="Notes and replies" sx={{ m: 0, p: 0, display: 'grid', gap: 1.5 }}>
-      {comments.map((comment) => (
-        <Comment key={comment.id} comment={comment} />
+    <Box component="ol" aria-label="Notes and replies" sx={{ m: 0, p: 0 }}>
+      {comments.map((comment, index) => (
+        <Comment key={comment.id} comment={comment} last={index === comments.length - 1} />
       ))}
     </Box>
   )
 }
 
-export default function TicketComments({ ticket, onAdded, onError }) {
+interface Props {
+  ticket: Ticket
+  onAdded: (message: string) => void
+  onError: (problem: ApiProblem) => void
+}
+
+export default function TicketComments({ ticket, onAdded, onError }: Props) {
   const load = useCallback(() => listComments(ticket.id), [ticket.id])
   const { data: comments, loading, error, retry, setData } = useRequest(load)
   const [draft, setDraft] = useState('')
-  const [fieldError, setFieldError] = useState(null)
-  const [sending, setSending] = useState(null) // the type being sent
+  const [fieldError, setFieldError] = useState<string | null>(null)
+  const [sending, setSending] = useState<CommentType | null>(null)
   const [confirming, setConfirming] = useState(false)
 
   const closed = ticket.status === 'CLOSED'
   const canSend = Boolean(draft.trim()) && !sending
 
-  async function send(type) {
+  async function send(type: CommentType) {
     setSending(type)
     setFieldError(null)
     try {
