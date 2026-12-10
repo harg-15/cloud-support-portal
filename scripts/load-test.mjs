@@ -19,7 +19,8 @@
 // address. At the end it deletes a few through the Admin API, as an admin would (that only
 // hides them: deleting is a soft delete, kept for audits), then removes all of its rows and
 // their files for good with `docker compose exec`, so the database and the uploads volume
-// end up as they started.
+// end up as they started, and the day's ticket numbering carries on from the last real ticket.
+// Meant for a test or local system, not one taking real tickets at the same time.
 // POSTGRES_USER and POSTGRES_DB come from the environment, like ADMIN_EMAIL. Emails still
 // go to Mailpit. Needs Node 22 or later and Docker, and nothing else.
 import { execFileSync } from 'node:child_process'
@@ -281,6 +282,13 @@ const purged = psql(`BEGIN;
 DELETE FROM ticket_comment WHERE ticket_id IN (SELECT id FROM support_ticket WHERE ${MINE});
 DELETE FROM ticket_attachment WHERE ticket_id IN (SELECT id FROM support_ticket WHERE ${MINE});
 WITH gone AS (DELETE FROM support_ticket WHERE ${MINE} RETURNING 1) SELECT count(*) FROM gone;
+-- Hand back the ticket numbers the run used, so the next real ticket of the day isn't
+-- CW-...-196459. Run this script on a test system: a real ticket created during the
+-- clean-up could otherwise get a number that's already taken.
+UPDATE ticket_daily_counter c SET last_value = coalesce(
+  (SELECT max(substring(ticket_no FROM 13)::int) FROM support_ticket
+   WHERE substring(ticket_no FROM 4 FOR 8) = to_char(c.counter_date, 'YYYYMMDD')), 0)
+WHERE counter_date >= current_date - 1;
 COMMIT;`)
 console.log(`Removed ${purged.split('\n').find((l) => /^\d+$/.test(l)) ?? 0} rows and ${files.length} files for good.`)
 console.log(failed ? 'FAILED: see the rows marked above.' : 'PASSED')
