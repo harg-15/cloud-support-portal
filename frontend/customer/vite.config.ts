@@ -25,7 +25,7 @@ export default defineConfig({
   },
   test: {
     environment: 'jsdom',
-    setupFiles: './src/test/setup.js',
+    setupFiles: './src/test/setup.ts',
     css: false,
     // The form tests type into every field, which is slow on a busy CI runner
     testTimeout: 15_000,

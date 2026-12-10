@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { formatDateTime, formatFileSize } from '../utils/format.js'
+import { formatDateTime, formatFileSize } from '../utils/format.ts'
 
 describe('formatDateTime', () => {
   it('formats in local time', () => {

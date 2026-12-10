@@ -1,11 +1,17 @@
 import { useEffect, useRef, useState } from 'react'
-import { checkNewFiles } from '../utils/validation.js'
+import { checkNewFiles } from '../utils/validation.ts'
+
+export interface Attachment {
+  id: number
+  file: File
+  previewUrl: string
+}
 
 let nextId = 1
 
 export default function useAttachments() {
-  const [items, setItems] = useState([])
-  const [errors, setErrors] = useState([])
+  const [items, setItems] = useState<Attachment[]>([])
+  const [errors, setErrors] = useState<string[]>([])
 
   const itemsRef = useRef(items)
   useEffect(() => {
@@ -13,7 +19,7 @@ export default function useAttachments() {
   }, [items])
   useEffect(() => () => itemsRef.current.forEach((item) => URL.revokeObjectURL(item.previewUrl)), [])
 
-  function add(fileList) {
+  function add(fileList: FileList | File[]) {
     const { accepted, errors: rejected } = checkNewFiles(
       items.map((item) => item.file),
       Array.from(fileList),
@@ -29,7 +35,7 @@ export default function useAttachments() {
     }
   }
 
-  function remove(id) {
+  function remove(id: number) {
     const item = items.find((i) => i.id === id)
     if (item) URL.revokeObjectURL(item.previewUrl)
     setItems(items.filter((i) => i.id !== id))

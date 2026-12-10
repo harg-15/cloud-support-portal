@@ -5,15 +5,16 @@ import {
   validateCcAddress,
   validateField,
   validateForm,
-} from '../utils/validation.js'
+} from '../utils/validation.ts'
+import type { FieldName, RequestForm } from '../types.ts'
 
 const MB = 1024 * 1024
 
-function file(name, type, size) {
+function file(name: string, type: string, size: number) {
   return { name, type, size }
 }
 
-const validTicket = {
+const validTicket: RequestForm = {
   customerName: 'Rahul Sharma',
   email: 'rahul@customer.com',
   ccEmails: [],
@@ -52,7 +53,7 @@ describe('validateForm', () => {
 })
 
 describe('validateField', () => {
-  it.each([
+  it.each<[FieldName, string, string]>([
     ['customerName', 'Al', ''],
     ['customerName', 'A', 'Name must be at least 2 characters'],
     ['customerName', '   ', 'Name is required'],
@@ -96,7 +97,7 @@ describe('CC addresses', () => {
   })
 
   it('rejects a list longer than 500 characters', () => {
-    const long = (prefix) => `${prefix}${'x'.repeat(120)}@example.com`
+    const long = (prefix: string) => `${prefix}${'x'.repeat(120)}@example.com`
     const list = ['a', 'b', 'c', 'd'].map(long)
     expect(validateField('ccEmails', list)).toBe(
       'CC addresses must be 500 characters or fewer in total',
