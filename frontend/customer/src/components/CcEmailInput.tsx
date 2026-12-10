@@ -1,15 +1,23 @@
-import { useState } from 'react'
-import Autocomplete from '@mui/material/Autocomplete'
+import { useState, type SyntheticEvent } from 'react'
+import Autocomplete, { type AutocompleteChangeReason, type AutocompleteInputChangeReason } from '@mui/material/Autocomplete'
 import TextField from '@mui/material/TextField'
-import { MAX_CC, validateCcAddress } from '../utils/validation.js'
+import { MAX_CC, validateCcAddress } from '../utils/validation.ts'
 
-export default function CcEmailInput({ value, onChange, error, disabled }) {
+interface Props {
+  value: string[]
+  onChange: (list: string[]) => void
+  error?: string
+  disabled?: boolean
+}
+
+export default function CcEmailInput({ value, onChange, error, disabled = false }: Props) {
   const [draft, setDraft] = useState('')
   const [addError, setAddError] = useState('')
 
-  function addAddresses(text) {
+  // Adds every valid address in the text and returns the ones that failed
+  function addAddresses(text: string) {
     let list = value
-    const failed = []
+    const failed: string[] = []
     let firstProblem = ''
 
     for (const address of text.split(',').map((part) => part.trim()).filter(Boolean)) {
@@ -27,7 +35,7 @@ export default function CcEmailInput({ value, onChange, error, disabled }) {
     return failed
   }
 
-  function handleInputChange(_event, text, reason) {
+  function handleInputChange(_event: SyntheticEvent, text: string, reason: AutocompleteInputChangeReason) {
     if (reason !== 'input') return
     setAddError('')
 
@@ -41,7 +49,7 @@ export default function CcEmailInput({ value, onChange, error, disabled }) {
     setDraft([...failed, rest].filter(Boolean).join(', '))
   }
 
-  function handleChange(_event, next, reason) {
+  function handleChange(_event: SyntheticEvent, next: string[], reason: AutocompleteChangeReason) {
     if (reason === 'createOption') {
       setDraft(addAddresses(draft).join(', '))
     } else if (reason === 'removeOption') {
@@ -58,7 +66,7 @@ export default function CcEmailInput({ value, onChange, error, disabled }) {
   const message = addError || error
 
   return (
-    <Autocomplete
+    <Autocomplete<string, true, true, true>
       multiple
       freeSolo
       disableClearable
@@ -69,7 +77,6 @@ export default function CcEmailInput({ value, onChange, error, disabled }) {
       onInputChange={handleInputChange}
       onChange={handleChange}
       disabled={disabled}
-      slotProps={{ chip: { size: 'small' } }}
       renderInput={(params) => (
         <TextField
           {...params}
