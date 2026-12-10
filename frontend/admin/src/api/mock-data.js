@@ -241,5 +241,47 @@ export function createSeedData(now = Date.now(), count = 60) {
   return {
     admin: { id: 1, name: 'Support Admin', email: 'admin@compwebsol.in', password: 'admin123' },
     tickets,
+    comments: createComments(tickets),
   }
+}
+
+const STAFF = ['Support Admin', 'Ankit Rao', 'Farah Khan']
+
+const NOTES = [
+  'Checked the host: CPU, memory and disk look normal from our side. Asked the network team to look at the route from their office.',
+  'Customer called to follow up. Told them we are on it and will reply by email today.',
+  'Same account had a similar issue last month. Checking whether the earlier fix was undone.',
+  'Needs a change window. Proposed tonight after 10 PM, waiting for the customer to confirm.',
+]
+
+function replyText(name, kind) {
+  const body =
+    kind === 'first'
+      ? 'Thank you for the details. We are looking into this and will update you shortly.'
+      : 'This should be sorted now. Please check on your side and let us know if anything is still not right.'
+  return `Hello ${name},\n\n${body}\n\nRegards,\nCompWeb Cloud Support`
+}
+
+// Its own random sequence, so adding comments doesn't change the generated tickets
+function createComments(tickets) {
+  const rand = random(20261210)
+  const pick = (list) => list[Math.floor(rand() * list.length)]
+  const comments = []
+
+  for (const ticket of tickets) {
+    if (ticket.status === 'OPEN') continue
+    const start = new Date(ticket.createdAt).getTime()
+    const end = new Date(ticket.updatedAt).getTime()
+    const at = (share) => new Date(start + (end - start) * share).toISOString()
+    const add = (type, body, share) =>
+      comments.push({ id: comments.length + 1, ticketId: ticket.id, type, body, authorName: pick(STAFF), createdAt: at(share) })
+
+    const firstName = ticket.customerName.split(' ')[0]
+    add('INTERNAL_NOTE', pick(NOTES), 0.25)
+    add('CUSTOMER_REPLY', replyText(firstName, 'first'), 0.5)
+    if (ticket.status === 'RESOLVED' || ticket.status === 'CLOSED') {
+      add('CUSTOMER_REPLY', replyText(firstName, 'fixed'), 0.95)
+    }
+  }
+  return comments
 }

@@ -129,15 +129,19 @@ public internet.
 | size_bytes | BIGINT | yes | |
 | created_at | TIMESTAMPTZ | yes | |
 
-### 4.3 ticket_comment (planned)
+### 4.3 ticket_comment
 | Field | Type | Required | Notes |
 |---|---|---|---|
 | id | BIGINT | yes | primary key |
 | ticket_id | BIGINT | yes | foreign key → support_ticket.id |
 | admin_user_id | BIGINT | yes | foreign key → admin_user.id (author) |
 | type | VARCHAR(20) | yes | INTERNAL_NOTE or CUSTOMER_REPLY |
-| body | TEXT | yes | max 5000 characters |
+| body | TEXT | yes | 1–5000 characters, leading and trailing spaces removed |
 | created_at | TIMESTAMPTZ | yes | |
+
+Comments are listed oldest first and are never edited or deleted, so the history
+of a ticket stays as it happened. A closed ticket is final: nothing can be added
+to it (409), but its notes and replies can still be read.
 
 ### 4.4 admin_user
 | Field | Type | Required | Notes |
@@ -229,10 +233,16 @@ enforced by the database (sequence and unique constraint).
 **Rationale for background emails:** email delivery can be slow or fail. The
 customer should not wait for it, and a mail failure must never lose a ticket.
 
-### 6.2 Reply to a customer
-1. Admin writes a reply on the ticket page.
-2. The API saves it as a CUSTOMER_REPLY comment.
-3. In the background, the reply is emailed to the customer and CC addresses.
+### 6.2 Internal notes and replies to a customer
+1. Admin writes on the ticket page and picks **Add internal note** or
+   **Send reply to customer**. A reply asks for confirmation first, because it
+   is emailed.
+2. The API saves it as an INTERNAL_NOTE or CUSTOMER_REPLY comment. The author is
+   always the admin whose token made the request, never a field of the body.
+3. For a reply only, a `CustomerReplyEvent` is published. After the transaction
+   commits, the reply is emailed in the background to the customer and the CC
+   addresses, with the ticket number in the subject (section 6.4). Internal
+   notes are never emailed.
 
 ### 6.3 Error handling
 | Situation | Response |
@@ -242,17 +252,22 @@ customer should not wait for it, and a mail failure must never lose a ticket.
 | Files over 10 MB in total | 413 "Attachments exceed 10 MB"; nothing saved |
 | File is not PNG or JPG | 400 "Only PNG and JPG images are allowed"; nothing saved |
 | Invalid status change | 409 Conflict |
+| Editing, or adding a note or reply to, a closed ticket | 409 Conflict |
+| Note or reply that is empty or over 5000 characters | 400; nothing saved |
 | Ticket not found | 404 |
 | Wrong email, wrong password or inactive account | 401 "Invalid email or password" (one message for all, so it never reveals which emails exist) |
 | No token, invalid token or token expired | 401, with a `WWW-Authenticate: Bearer` header |
 | Logged in but not allowed | 403 |
 | Database unavailable | 500 "Please try again later"; error logged |
 | File storage fails | whole request rolled back; no ticket without its files |
-| Mail server unavailable | ticket still saved; failure logged with the ticket number, not retried (section 6.4) |
+| Mail server unavailable | ticket or reply still saved; failure logged with the ticket number, not retried (section 6.4) |
 
 ### 6.4 Email notifications
 Creating a ticket sends two emails: a confirmation to the customer (CC
 addresses copied) and a notification with every field to the support team.
+Each reply to a customer sends one email, to the customer with the CC
+addresses copied. It follows the same steps below, with a `CustomerReplyEvent`
+and the `ticket-reply-customer` template.
 
 ```
 TicketService.create ──► TicketCreatedEvent ──► (transaction commits)
@@ -301,11 +316,8 @@ with delivery status, which is part of the planned message queue.
 | PATCH | /api/admin/tickets/{id}/status | Admin | Change status | Done |
 | DELETE | /api/admin/tickets/{id} | Admin | Soft delete (204); hidden from list, dashboard and detail | Done |
 | GET | /api/admin/tickets/{id}/attachments/{attachmentId} | Admin | View or download a file | Done |
-| GET | /api/admin/tickets/{id}/comments | Admin | List notes and replies | Planned |
-| POST | /api/admin/tickets/{id}/comments | Admin | Add a note or reply | Planned |
-
-"Planned" endpoints (notes and replies) are part of the agreed
-scope and come next; the `ticket_comment` table (4.3) is created together with them.
+| GET | /api/admin/tickets/{id}/comments | Admin | List notes and replies, oldest first, with the author's name | Done |
+| POST | /api/admin/tickets/{id}/comments | Admin | Add a note or reply (section 6.2); 409 if closed | Done |
 
 Interactive API documentation is available through Swagger UI. Use the
 Authorize button with a token from `/api/auth/login` to call admin endpoints.

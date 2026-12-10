@@ -54,7 +54,7 @@ By default the Admin App talks to the real backend (`VITE_USE_MOCKS=false` in `a
 - Email: `admin@compwebsol.in`
 - Password: `admin123`
 
-A **MOCK DATA** tag in the top bar shows when mock mode is on. Status changes and the 409 for an invalid change behave like the real API, and the data resets when you reload the page.
+A **MOCK DATA** tag in the top bar shows when mock mode is on. Status changes, edits, notes and replies, and their 400, 404 and 409 answers behave like the real API (no email is sent), and the data resets when you reload the page.
 
 Mock mode only works with `npm run dev`. A production build never includes the mock code or the demo login, even if `VITE_USE_MOCKS` is set.
 

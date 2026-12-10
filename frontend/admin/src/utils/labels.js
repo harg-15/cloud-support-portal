@@ -32,3 +32,8 @@ export const COMPLAINT_TYPES = {
 export function statusLabel(status) {
   return STATUSES[status]?.label ?? status
 }
+
+export const COMMENT_TYPES = {
+  INTERNAL_NOTE: { label: 'Internal note', tone: TONES.amber },
+  CUSTOMER_REPLY: { label: 'Reply to customer', tone: TONES.blue },
+}

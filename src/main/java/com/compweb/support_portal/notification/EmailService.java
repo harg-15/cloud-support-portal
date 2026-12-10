@@ -1,5 +1,6 @@
 package com.compweb.support_portal.notification;
 
+import com.compweb.support_portal.comment.CustomerReplyEvent;
 import com.compweb.support_portal.ticket.TicketCreatedEvent;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.mail.javamail.MimeMessageHelper;
@@ -43,6 +44,20 @@ public class EmailService {
                 label(ticket.priority()), oneLine(ticket.organizationName()));
         String html = templates.process("email/ticket-created-backoffice", context(ticket));
         send(subject, html, properties.backoffice());
+    }
+
+    /** A support team reply to the customer, with the CC addresses copied. Internal notes never come here. */
+    public void sendCustomerReply(CustomerReplyEvent reply) {
+        String subject = "[%s] Reply to your request: %s".formatted(reply.ticketNo(), oneLine(reply.subject()));
+        Context context = new Context(Locale.ENGLISH);
+        context.setVariable("ticketNo", reply.ticketNo());
+        context.setVariable("customerName", reply.customerName());
+        context.setVariable("subject", reply.subject());
+        context.setVariable("reply", reply.reply());
+        context.setVariable("authorName", reply.authorName());
+        context.setVariable("repliedAt", CREATED_AT.format(reply.repliedAt().atZone(properties.timeZone())));
+        String html = templates.process("email/ticket-reply-customer", context);
+        send(subject, html, reply.email(), reply.ccEmails().toArray(String[]::new));
     }
 
     private void send(String subject, String html, String to, String... cc) {

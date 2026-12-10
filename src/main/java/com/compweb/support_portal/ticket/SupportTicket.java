@@ -12,6 +12,7 @@ import org.hibernate.annotations.UpdateTimestamp;
 
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 
 @Entity                              // this class maps to a database table
@@ -68,5 +69,13 @@ public class SupportTicket {
     public void addAttachment(TicketAttachment attachment) {
         attachments.add(attachment);
         attachment.setTicket(this);
+    }
+
+    /** The CC addresses as a list. The column holds "a@x.com,b@y.com", already cleaned by TicketService. */
+    public List<String> ccEmailList() {
+        if (ccEmails == null || ccEmails.isBlank()) {
+            return List.of();
+        }
+        return Arrays.stream(ccEmails.split(",")).map(String::trim).filter(s -> !s.isEmpty()).toList();
     }
 }

@@ -35,7 +35,7 @@ The Admin App and the API are bound to `127.0.0.1`, so other machines on the net
 `docker compose up -d` without `--profile app` never starts the API container, so it can't clash with the API you run from IntelliJ on port 8080.
 
 ### Emails
-Every new ticket sends a confirmation to the customer (CC addresses copied) and a notification to the support team (`APP_BACKOFFICE_EMAIL`). Locally, `docker compose up -d` also starts [Mailpit](https://mailpit.axllent.org/), which catches every email instead of delivering it. Open http://localhost:8025 to read them.
+Every new ticket sends a confirmation to the customer (CC addresses copied) and a notification to the support team (`APP_BACKOFFICE_EMAIL`). Every reply an admin sends from a ticket's **Notes & replies** section is emailed to the customer, with the CC addresses copied. Internal notes are never emailed. Locally, `docker compose up -d` also starts [Mailpit](https://mailpit.axllent.org/), which catches every email instead of delivering it. Open http://localhost:8025 to read them.
 
 The defaults already point at Mailpit (`localhost:1025`), so no mail settings are needed for local work. Set `APP_MAIL_ENABLED=false` to turn emails off. Tickets are saved either way, and a mail failure never fails the request.
 
@@ -84,4 +84,4 @@ Swagger UI at http://localhost:8080/swagger-ui.html while the API is running. Fo
 Every pull request runs three jobs (`.github/workflows/ci.yml`):
 1. **build**: backend tests (`./mvnw verify`, with Testcontainers)
 2. **frontend**: lint, tests and build for both apps
-3. **docker**: builds all images, starts the full stack and runs [`scripts/smoke-test.sh`](scripts/smoke-test.sh), which submits a ticket with a screenshot through the Customer App, logs in through the Admin App, downloads the screenshot and checks both emails in Mailpit
+3. **docker**: builds all images, starts the full stack and runs [`scripts/smoke-test.sh`](scripts/smoke-test.sh), which submits a ticket with a screenshot through the Customer App, logs in through the Admin App, downloads the screenshot, checks both emails in Mailpit, then adds a note and a reply and checks that only the reply is emailed

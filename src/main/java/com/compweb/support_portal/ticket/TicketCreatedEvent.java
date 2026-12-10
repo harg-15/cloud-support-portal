@@ -1,7 +1,6 @@
 package com.compweb.support_portal.ticket;
 
 import java.time.Instant;
-import java.util.Arrays;
 import java.util.List;
 
 /**
@@ -33,17 +32,9 @@ public record TicketCreatedEvent(
     static TicketCreatedEvent from(SupportTicket ticket) {
         return new TicketCreatedEvent(
                 ticket.getTicketNo(), ticket.getCustomerName(), ticket.getEmail(),
-                splitEmails(ticket.getCcEmails()), ticket.getPriority(), ticket.getComplaintType(),
+                ticket.ccEmailList(), ticket.getPriority(), ticket.getComplaintType(),
                 ticket.getContactNo(), ticket.getOrganizationName(), ticket.getCloudUsername(),
                 ticket.getServerNameOrIp(), ticket.getSubject(), ticket.getMessage(),
                 ticket.getAttachments().size(), ticket.getCreatedAt());
-    }
-
-    // The column holds "a@x.com,b@y.com" (already trimmed and lower-cased by TicketService)
-    private static List<String> splitEmails(String ccEmails) {
-        if (ccEmails == null || ccEmails.isBlank()) {
-            return List.of();
-        }
-        return Arrays.stream(ccEmails.split(",")).map(String::trim).filter(s -> !s.isEmpty()).toList();
     }
 }

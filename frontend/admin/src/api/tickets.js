@@ -41,3 +41,15 @@ export async function getAttachmentBlob(ticketId, attachmentId) {
   })
   return data
 }
+
+// Internal notes and customer replies, oldest first
+export async function listComments(ticketId) {
+  const { data } = await client.get(`/admin/tickets/${ticketId}/comments`)
+  return data
+}
+
+// type is INTERNAL_NOTE or CUSTOMER_REPLY. The server takes the author from the token.
+export async function addComment(ticketId, { type, body }) {
+  const { data } = await client.post(`/admin/tickets/${ticketId}/comments`, { type, body })
+  return data
+}
