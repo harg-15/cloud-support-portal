@@ -14,11 +14,13 @@ import ConfirmationNumberOutlinedIcon from '@mui/icons-material/ConfirmationNumb
 import MarkEmailReadOutlinedIcon from '@mui/icons-material/MarkEmailReadOutlined'
 import SupportAgentOutlinedIcon from '@mui/icons-material/SupportAgentOutlined'
 import { parseApiError } from '../api/errors.ts'
+import serverRack from '../assets/server-rack.webp'
 import { createTicket } from '../api/tickets.ts'
 import AttachmentPicker from '../components/AttachmentPicker.tsx'
 import CcEmailInput from '../components/CcEmailInput.tsx'
 import FormProgress from '../components/FormProgress.tsx'
 import FormSection from '../components/FormSection.tsx'
+import StatusPreview from '../components/StatusPreview.tsx'
 import SubmissionSuccess, { type SubmittedSummary } from '../components/SubmissionSuccess.tsx'
 import { SUPPORT_EMAIL, SUPPORT_PHONE } from '../contact.ts'
 import useAttachments from '../hooks/useAttachments.ts'
@@ -539,7 +541,17 @@ export default function SubmitRequestPage() {
 function Hero() {
   return (
     <Box sx={{ bgcolor: 'band.main', color: 'band.text', pb: { xs: 9, md: 12 } }}>
-      <Container maxWidth={false} sx={{ maxWidth: 1120, pt: { xs: 3, sm: 5, md: 6 } }}>
+      <Container
+        maxWidth={false}
+        sx={{
+          maxWidth: 1120,
+          pt: { xs: 3, sm: 5, md: 6 },
+          display: 'grid',
+          gridTemplateColumns: { md: 'minmax(0, 1fr) 340px', lg: 'minmax(0, 1fr) 400px' },
+          columnGap: 6,
+          alignItems: 'center',
+        }}
+      >
         <Box>
           <Typography variant="h1">Request cloud support</Typography>
           <Typography sx={{ mt: 1.5, color: 'band.muted', fontSize: { sm: '1.0625rem' }, maxWidth: 560 }}>
@@ -567,6 +579,22 @@ function Hero() {
             </Reassurance>
             <Reassurance icon={<SupportAgentOutlinedIcon />}>Replies come by email</Reassurance>
           </Box>
+        </Box>
+        {/* A CSS background inside a media query, so phones never download it */}
+        <Box
+          aria-hidden
+          sx={{
+            display: { xs: 'none', md: 'block' },
+            position: 'relative',
+            aspectRatio: '3 / 2',
+            borderRadius: 3,
+            backgroundImage: { md: `url(${serverRack})` },
+            backgroundSize: 'cover',
+            backgroundPosition: 'center',
+            boxShadow: 'inset 0 0 0 1px rgba(255, 255, 255, 0.12), 0 24px 48px -16px rgba(10, 4, 20, 0.5)',
+          }}
+        >
+          <StatusPreview />
         </Box>
       </Container>
     </Box>
