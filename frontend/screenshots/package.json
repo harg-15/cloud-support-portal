@@ -1,0 +1,13 @@
+{
+  "name": "support-screenshots",
+  "private": true,
+  "type": "module",
+  "description": "Screenshots and axe checks of both apps in a real browser",
+  "scripts": {
+    "capture": "node capture.mjs"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "4.14.1",
+    "playwright": "1.65.2"
+  }
+}
