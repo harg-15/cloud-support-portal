@@ -6,7 +6,7 @@
 // then: node capture.mjs --out ../../docs/screenshots [--viewports phone,tablet,desktop] [--modes light,dark]
 //
 // The customer app's one API call is answered here, so no backend is needed.
-// Exits with 1 if axe finds any violation.
+// Exits with 1 if axe finds any violation; --no-axe skips the check.
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { parseArgs } from 'node:util'
@@ -14,6 +14,7 @@ import AxeBuilder from '@axe-core/playwright'
 import { chromium } from 'playwright'
 
 const { values: args } = parseArgs({
+  allowNegative: true,
   options: {
     out: { type: 'string', default: 'out' },
     viewports: { type: 'string', default: 'phone,tablet,desktop' },
@@ -189,7 +190,7 @@ for (const [app, pages, base] of [
             report.push({ file, id: v.id, impact: v.impact, help: v.help, nodes: v.nodes.map((n) => n.target.join(' ')), html: v.nodes.slice(0, 2).map((n) => n.html.slice(0, 200)), why: v.nodes[0]?.failureSummary?.slice(0, 300) })
           }
         }
-        console.log(`${file}${args.axe ? '' : ''}`)
+        console.log(file)
         await context.close()
       }
     }
