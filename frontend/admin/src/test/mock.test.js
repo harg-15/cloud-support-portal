@@ -114,6 +114,43 @@ describe('mock admin API', () => {
     expect(after.status).toBe('OPEN')
   })
 
+  it('adds notes and replies with the same rules as the backend', async () => {
+    const { data: page } = await api.get('/admin/tickets', { params: { status: 'OPEN', size: 1 } })
+    const id = page.content[0].id
+    const url = `/admin/tickets/${id}/comments`
+
+    const { status, data: note } = await api.post(url, {
+      type: 'INTERNAL_NOTE',
+      body: '  Waiting for logs.  ',
+      authorName: 'Someone Else',
+    })
+    expect(status).toBe(201)
+    expect(note).toMatchObject({ type: 'INTERNAL_NOTE', body: 'Waiting for logs.', authorName: 'Support Admin' })
+    await api.post(url, { type: 'CUSTOMER_REPLY', body: 'We are on it.' })
+
+    const { data: comments } = await api.get(url)
+    expect(comments.map((c) => c.type)).toEqual(['INTERNAL_NOTE', 'CUSTOMER_REPLY'])
+
+    const blank = await api.post(url, { type: 'INTERNAL_NOTE', body: '   ' }).catch((e) => e)
+    expect(blank.response.status).toBe(400)
+    expect(blank.response.data.errors.body).toBe('must not be blank')
+    expect(await statusOf(api.post(url, { type: 'INTERNAL_NOTE', body: 'x'.repeat(5001) }))).toBe(400)
+    expect(await statusOf(api.post('/admin/tickets/9999/comments', { type: 'INTERNAL_NOTE', body: 'hi' }))).toBe(404)
+    expect(await statusOf(api.get('/admin/tickets/9999/comments'))).toBe(404)
+  })
+
+  it('returns 409 when adding to a closed ticket', async () => {
+    const { data: page } = await api.get('/admin/tickets', { params: { status: 'CLOSED', size: 1 } })
+    const id = page.content[0].id
+
+    const error = await api
+      .post(`/admin/tickets/${id}/comments`, { type: 'CUSTOMER_REPLY', body: 'too late' })
+      .catch((e) => e)
+    expect(error.response.status).toBe(409)
+    expect(error.response.data.title).toBe('Ticket is closed')
+    expect((await api.get(`/admin/tickets/${id}/comments`)).status).toBe(200)
+  })
+
   it('returns 404 for an unknown ticket', async () => {
     expect(await statusOf(api.get('/admin/tickets/9999'))).toBe(404)
   })
