@@ -5,7 +5,8 @@
   "scripts": {
     "test": "playwright test",
     "typecheck": "tsc --noEmit",
-    "report": "playwright show-report"
+    "report": "playwright show-report",
+    "cleanup": "node --experimental-strip-types --no-warnings -e \"import('./cleanup.ts').then((m) => m.default())\""
   },
   "devDependencies": {
     "@axe-core/playwright": "4.14.1",

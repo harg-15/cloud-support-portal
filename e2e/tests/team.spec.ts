@@ -23,6 +23,9 @@ async function addPerson(page: Page, name: string, email: string, role: 'Agent' 
   return password
 }
 
+/** Someone's row on the Team page. Names repeat across runs and devices, emails don't */
+const row = (page: Page, email: string) => page.getByRole('listitem').filter({ hasText: email })
+
 /** A second person on their own device */
 async function asSomeoneElse(browser: Browser, email: string, password: string) {
   const context = await browser.newContext()
@@ -87,12 +90,13 @@ test('switching someone off signs them out at once', async ({ page, browser }) =
   await choosePassword(agent, temporary, 'copper-river-1987')
   await onDashboard(agent)
 
-  await page.getByRole('button', { name: 'Edit Farah Khan' }).click()
+  await row(page, email).getByRole('button', { name: 'Edit Farah Khan' }).click()
   const form = page.getByRole('dialog', { name: 'Edit Farah Khan' })
   await form.getByRole('switch', { name: 'Can log in' }).click()
   await form.getByRole('button', { name: 'Save changes' }).click()
   await expect(page.getByText('Saved changes to Farah Khan.')).toBeVisible()
-  await expect(page.getByRole('listitem').filter({ hasText: email }).getByText("Can't log in")).toBeVisible()
+  await expect(row(page, email).getByText("Can't log in")).toBeVisible()
+  await expectAccessible(page)
 
   // Their next request ends on the login page (the dashboard's own refresh may get there first)
   await agent.goto(`${ADMIN_URL}/tickets`)
@@ -110,7 +114,7 @@ test('a password reset ends their sessions and gives a new temporary password', 
   await choosePassword(agent, temporary, 'granite-orchard-77')
   await onDashboard(agent)
 
-  await page.getByRole('button', { name: 'Reset password for Ankit Rao' }).click()
+  await row(page, email).getByRole('button', { name: 'Reset password for Ankit Rao' }).click()
   await page.getByRole('dialog', { name: "Reset Ankit Rao's password?" }).getByRole('button', { name: 'Reset password' }).click()
   const fresh = (await page.getByRole('dialog', { name: 'Temporary password for Ankit Rao' }).getByLabel('Temporary password').textContent())!.trim()
   expect(fresh).not.toBe(temporary)
