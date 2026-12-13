@@ -15,6 +15,8 @@ export default function SiteHeader({ checking = false }: { checking?: boolean })
         <Box
           component="span"
           sx={{
+            // On phones the logo and the page link are enough; this label would push the header wider than the screen
+            display: { xs: 'none', sm: 'inline' },
             pl: 1.5,
             borderLeft: '1px solid',
             borderColor: 'rgba(255, 255, 255, 0.35)',
