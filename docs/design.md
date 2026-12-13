@@ -57,7 +57,7 @@ cloud-support-portal/
 | postgres | postgres:17 | 5433 | data in the `pgdata` volume; health check so the API waits until it accepts connections |
 | mailpit | axllent/mailpit | 1025 (SMTP), 8025 (web) | catches every email in development |
 | backend | built from `Dockerfile` | 127.0.0.1:8080 | runs as a non-root user; attachments in the `uploads` volume |
-| customer | built from `frontend/customer` | 8081 | nginx; forwards only `POST /api/tickets` to the API |
+| customer | built from `frontend/customer` | 8081 | nginx; forwards only `POST /api/tickets` and `POST /api/tickets/status` to the API |
 | admin | built from `frontend/admin` | 127.0.0.1:8082 | nginx; forwards `/api/` to the API |
 
 The API image is built in two stages: a JDK stage compiles the jar (dependencies are a
@@ -79,6 +79,8 @@ public internet.
 - Submit a support request with up to 5 image attachments (PNG or JPG)
 - Receive a confirmation email with the ticket number; CC addresses receive it too
 - Receive replies from the support team by email
+- Check a request on the website with its ticket number and their email address: its status,
+  when it was sent and last updated, and every reply sent to them (section 6.6)
 
 ### Support team (login required; company network only)
 There are two roles. **Agents** work on tickets. **Admins** do everything an agent does
@@ -357,11 +359,29 @@ every change made on the page. Notes and replies appear as "added an internal no
 A deleted ticket's history stays in the database, including who deleted it, but like the
 ticket itself it is no longer shown (`/history` answers 404).
 
+### 6.6 Checking a request
+The Customer App has a second page, `/status` ("Check a request"), linked from the header and
+from the confirmation screen (which fills in the ticket number). The customer enters the
+ticket number and the email address the request came from.
+
+- Both must match. A wrong number and a wrong email get the same answer, so neither can be
+  confirmed on its own. Deleted tickets are not found.
+- The answer holds the ticket number, subject, status, when it was sent, when it was last
+  updated (the later of the last change and the last reply) and the replies sent to the
+  customer, oldest first. Internal notes, attachments and the names of support staff are
+  never included; replies are shown as from "CompWeb Support".
+- The lookup is a POST, although it only reads, so the email address never appears in a URL,
+  an access log or the browser history. The response is sent with `Cache-Control: no-store`.
+- Every lookup counts towards a per-address limit, found or not (section 9.1).
+- Number and email are trimmed and the number upper-cased, so a pasted "cw-20261213-0001 "
+  works.
+
 ## 7. API
 
 | Method | Path | Access | Purpose | Status |
 |---|---|---|---|---|
 | POST | /api/tickets | Public | Submit a ticket with attachments | Done |
+| POST | /api/tickets/status | Public | Check a request by ticket number and email (section 6.6) | Done |
 | POST | /api/auth/login | Public (internal network) | Admin login; returns a JWT | Done |
 | GET | /api/admin/dashboard/summary | Admin | Ticket counts by status | Done |
 | GET | /api/admin/tickets | Admin | List with page, size, search, status, priority | Done |
@@ -444,7 +464,7 @@ API, because the API can be called directly.
   therefore ends those sessions at once.
 - The API is stateless: no server sessions or cookies, so CSRF protection is
   not needed and is turned off.
-- Public without a token: `POST /api/tickets`, `POST /api/auth/login`, Swagger UI.
+- Public without a token: `POST /api/tickets`, `POST /api/tickets/status`, `POST /api/auth/login`, Swagger UI.
   Everything else requires a login.
 - Passwords are stored only as BCrypt hashes. A chosen password needs at least 10
   characters (at most 72 bytes, BCrypt's limit), at least 4 different characters, and
@@ -460,7 +480,7 @@ API, because the API can be called directly.
   variables and are never committed to Git.
 
 ### 9.1 Rate limits
-The two endpoints anyone can call are rate limited, so a bot can't flood the form (and send
+The endpoints anyone can call are rate limited, so a bot can't flood the form (and send
 thousands of emails from CompWeb's address) or guess admin passwords forever.
 
 | What | Default | Why |
@@ -468,6 +488,7 @@ thousands of emails from CompWeb's address) or guess admin passwords forever.
 | New tickets from one client IP | 5 per 10 minutes and 20 per day | a real customer rarely sends more than one or two |
 | New tickets from everyone together | 300 per hour | a bot spread over many IPs still can't send thousands of emails |
 | Failed logins from one client IP | 10 per 15 minutes | stops password guessing from one machine |
+| Status lookups from one client IP | 20 per 10 minutes | checking a request now and then is plenty; stops trying ticket numbers in bulk |
 | Failed logins for one admin email, from anywhere | 50 per hour | slows guessing from many IPs; loose on purpose, or anyone who knows an admin's email could lock them out |
 
 - Limits refill steadily (token buckets): 5 per 10 minutes gives one request back every
@@ -506,6 +527,5 @@ All limits are configurable without code changes.
 
 ## 11. Future enhancements
 - Reliable email delivery through a message queue with automatic retries
-- Customer page to check ticket status by ticket number
 - Assign tickets to specific support staff
 - SLA tracking based on priority
