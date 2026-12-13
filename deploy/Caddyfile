@@ -1,0 +1,28 @@
+# HTTPS in front of the two apps. Caddy gets and renews Let's Encrypt certificates on its own;
+# the domains must point at this server, with ports 80 and 443 open.
+{
+	email {$ACME_EMAIL}
+}
+
+(common) {
+	encode zstd gzip
+	header Strict-Transport-Security "max-age=31536000; includeSubDomains"
+	log {
+		output stdout
+		format json
+	}
+}
+
+# Public support form and status page
+{$CUSTOMER_DOMAIN} {
+	import common
+	reverse_proxy customer:80
+}
+
+# Support team console: only from the company's addresses (ADMIN_ALLOWED_IPS, space separated)
+{$ADMIN_DOMAIN} {
+	import common
+	@outside not remote_ip {$ADMIN_ALLOWED_IPS}
+	respond @outside "The admin console is only available from the CompWeb network." 403
+	reverse_proxy admin:80
+}

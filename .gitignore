@@ -35,3 +35,6 @@ build/
 ### Project ###
 .env
 uploads/
+
+# Database and screenshot backups (docker-compose.prod.yml)
+backups/
