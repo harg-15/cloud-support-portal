@@ -1,5 +1,8 @@
 package com.compweb.support_portal.auth;
 
 public enum AdminRole {
-    ADMIN
+    /** Works on tickets and manages the team */
+    ADMIN,
+    /** Works on tickets */
+    AGENT
 }
