@@ -6,7 +6,7 @@
 | **Reviewer** | Sulabh |
 | **Version** | 1.0 |
 | **Date** | 2 December 2026 |
-| **Status** | Approved for development |
+| **Status** | Built in release 1.0.0 (13 December 2026) |
 
 ## 1. Overview
 CompWeb's customers need a simple way to report problems with their cloud
