@@ -36,4 +36,11 @@ describe('parseApiError', () => {
       fieldErrors: {},
     })
   })
+
+  it('explains a rate limit even when a proxy sends no details', () => {
+    expect(parseApiError({ response: { status: 429, data: '' } })).toMatchObject({
+      status: 429,
+      detail: 'Too many attempts in a short time. Please wait a few minutes and try again.',
+    })
+  })
 })
