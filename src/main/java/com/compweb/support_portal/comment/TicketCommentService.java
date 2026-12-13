@@ -5,6 +5,7 @@ import com.compweb.support_portal.auth.AdminUserRepository;
 import com.compweb.support_portal.comment.dto.AddCommentRequest;
 import com.compweb.support_portal.comment.dto.CommentResponse;
 import com.compweb.support_portal.common.ApiException;
+import com.compweb.support_portal.history.TicketHistory;
 import com.compweb.support_portal.ticket.SupportTicket;
 import com.compweb.support_portal.ticket.SupportTicketRepository;
 import com.compweb.support_portal.ticket.TicketStatus;
@@ -23,13 +24,16 @@ public class TicketCommentService {
     private final SupportTicketRepository tickets;
     private final AdminUserRepository admins;
     private final ApplicationEventPublisher events;
+    private final TicketHistory history;
 
     public TicketCommentService(TicketCommentRepository comments, SupportTicketRepository tickets,
-                                AdminUserRepository admins, ApplicationEventPublisher events) {
+                                AdminUserRepository admins, ApplicationEventPublisher events,
+                                TicketHistory history) {
         this.comments = comments;
         this.tickets = tickets;
         this.admins = admins;
         this.events = events;
+        this.history = history;
     }
 
     /** All notes and replies of a ticket, oldest first. */
@@ -64,7 +68,10 @@ public class TicketCommentService {
         TicketComment saved = comments.save(comment);
 
         if (saved.getType() == CommentType.CUSTOMER_REPLY) {
+            history.replySent(ticket, author.getId());
             events.publishEvent(CustomerReplyEvent.from(saved));
+        } else {
+            history.noteAdded(ticket, author.getId());
         }
         return CommentResponse.from(saved);
     }

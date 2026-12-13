@@ -1,5 +1,7 @@
 package com.compweb.support_portal.admin;
 
+import com.compweb.support_portal.auth.AdminPrincipal;
+import com.compweb.support_portal.history.TicketHistory;
 import com.compweb.support_portal.admin.dto.AttachmentFile;
 import com.compweb.support_portal.admin.dto.DashboardSummaryResponse;
 import com.compweb.support_portal.attachment.AttachmentStorage;
@@ -44,13 +46,15 @@ public class AdminTicketService {
     private final SupportTicketRepository tickets;
     private final TicketAttachmentRepository attachments;
     private final AttachmentStorage storage;
+    private final TicketHistory history;
     private final Clock clock;
 
     public AdminTicketService(SupportTicketRepository tickets, TicketAttachmentRepository attachments,
-                              AttachmentStorage storage, Clock clock) {
+                              AttachmentStorage storage, TicketHistory history, Clock clock) {
         this.tickets = tickets;
         this.attachments = attachments;
         this.storage = storage;
+        this.history = history;
         this.clock = clock;
     }
 
@@ -86,7 +90,7 @@ public class AdminTicketService {
      * A move that isn't allowed is a 409: the request is valid, the ticket's current state forbids it.
      */
     @Transactional   // this one writes, so it overrides the class-level readOnly
-    public TicketDetailResponse changeStatus(Long id, TicketStatus next) {
+    public TicketDetailResponse changeStatus(Long id, TicketStatus next, AdminPrincipal by) {
         SupportTicket ticket = requireTicket(id);
         TicketStatus current = ticket.getStatus();
         if (!current.canMoveTo(next)) {
@@ -94,6 +98,7 @@ public class AdminTicketService {
                     "Cannot change status from %s to %s".formatted(current, next));
         }
         ticket.setStatus(next);
+        history.statusChanged(ticket, by.id(), current, next);
         // No save() needed: the ticket is managed, so Hibernate writes the change at commit.
         // Flushing now runs the UPDATE early, which also fills in the new updatedAt for the response.
         tickets.flush();
@@ -106,13 +111,20 @@ public class AdminTicketService {
      * A closed ticket is final, so editing it is a 409 like any other change to it.
      */
     @Transactional
-    public TicketDetailResponse updateTicket(Long id, UpdateTicketRequest request) {
+    public TicketDetailResponse updateTicket(Long id, UpdateTicketRequest request, AdminPrincipal by) {
         SupportTicket ticket = requireTicket(id);
         if (ticket.getStatus() == TicketStatus.CLOSED) {
             throw ApiException.conflict("Ticket is closed",
                     "Ticket %s is closed and can't be edited".formatted(ticket.getTicketNo()));
         }
-        // Trimmed the same way as when the customer created the ticket (TicketService.create)
+        // Trimmed the same way as when the customer created the ticket (TicketService.create).
+        // Only fields whose value really changes go into the history.
+        Long actor = by.id();
+        history.edited(ticket, actor, "priority", ticket.getPriority(), request.priority());
+        history.edited(ticket, actor, "complaintType", ticket.getComplaintType(), request.complaintType());
+        history.edited(ticket, actor, "subject", ticket.getSubject(), request.subject().trim());
+        history.edited(ticket, actor, "contactNo", ticket.getContactNo(), request.contactNo().trim());
+        history.edited(ticket, actor, "serverNameOrIp", ticket.getServerNameOrIp(), request.serverNameOrIp().trim());
         ticket.setPriority(request.priority());
         ticket.setComplaintType(request.complaintType());
         ticket.setSubject(request.subject().trim());
@@ -130,10 +142,11 @@ public class AdminTicketService {
      * and attachment downloads all answer as if it doesn't exist. Deleting it again is a 404.
      */
     @Transactional
-    public void deleteTicket(Long id) {
+    public void deleteTicket(Long id, AdminPrincipal by) {
         SupportTicket ticket = requireTicket(id);
         ticket.setDeletedAt(clock.instant());
-        log.info("Ticket {} soft-deleted", ticket.getTicketNo());
+        history.deleted(ticket, by.id());
+        log.info("Ticket {} soft-deleted by {}", ticket.getTicketNo(), by.email());
     }
 
     /** The file behind one attachment of a ticket. 404 if either doesn't exist or they don't belong together. */

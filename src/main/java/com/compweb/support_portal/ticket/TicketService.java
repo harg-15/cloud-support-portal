@@ -1,5 +1,6 @@
 package com.compweb.support_portal.ticket;
 
+import com.compweb.support_portal.history.TicketHistory;
 import com.compweb.support_portal.attachment.AttachmentStorage;
 import com.compweb.support_portal.attachment.CheckedFile;
 import com.compweb.support_portal.attachment.TicketAttachment;
@@ -24,13 +25,16 @@ public class TicketService {
     private final TicketNumberGenerator numberGenerator;
     private final AttachmentStorage attachmentStorage;
     private final ApplicationEventPublisher events;
+    private final TicketHistory history;
 
     public TicketService(SupportTicketRepository repository, TicketNumberGenerator numberGenerator,
-                         AttachmentStorage attachmentStorage, ApplicationEventPublisher events) {
+                         AttachmentStorage attachmentStorage, ApplicationEventPublisher events,
+                         TicketHistory history) {
         this.repository = repository;
         this.numberGenerator = numberGenerator;
         this.attachmentStorage = attachmentStorage;
         this.events = events;
+        this.history = history;
     }
 
     @Transactional
@@ -77,6 +81,7 @@ public class TicketService {
         }
 
         SupportTicket saved = repository.save(ticket);   // cascade saves the attachments too
+        history.created(saved);
 
         // 4. Announce the new ticket. The email listener only runs once this transaction has
         //    committed, so a ticket that rolls back never sends an email.
