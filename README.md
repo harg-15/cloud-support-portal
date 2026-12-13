@@ -1,87 +1,184 @@
 # Cloud Support Request Portal
 
-Support ticketing system: customers submit requests, the support team manages them in an admin panel.
+CompWeb Solutions' support desk for its cloud customers. A customer fills in one form,
+attaches screenshots and gets a ticket number and a confirmation email. The support team
+works every request from an internal console and replies by email. The customer can check
+the status at any time with the ticket number and their email address.
 
-## Tech Stack
-Java 21, Spring Boot 4.2, PostgreSQL 17, Flyway, Docker Compose, React (Vite) + Material UI
+![The support request form and the admin console](docs/screenshots/customer-form-filled-desktop-light.png)
 
-## Run Everything with Docker (one command)
-You only need Docker; no Java or Node on your machine.
+## What it does
 
-1. Copy `.env.example` to `.env` and set at least `POSTGRES_PASSWORD`, `JWT_SECRET` (`openssl rand -base64 48`) and `ADMIN_PASSWORD`
-2. Build and start the whole system:
+**For customers** (public website, no account)
+- Send a support request: contact details, cloud account, request type, priority, subject,
+  message, CC addresses and up to 5 PNG or JPG screenshots (10 MB in total).
+- Get a ticket number like `CW-20261213-0004` on screen and in a confirmation email.
+- Check a request's status and read the team's replies, with the ticket number and email.
+  Internal notes are never shown.
+- Works on phones, in light and dark mode, with a keyboard and with screen readers.
+
+**For the support team** (internal website, login required)
+- Dashboard with live counts by status and priority, and the latest requests.
+- Search, filter, sort and page through every request; open one to see its details and
+  screenshots.
+- Change the status (Open → In progress → Resolved → Closed), edit the details, add
+  internal notes and send replies that are emailed to the customer.
+- A history on every ticket: who changed what and when.
+- Two roles. **Admins** also manage the team: add people (each gets a temporary password),
+  change roles, switch accounts off and reset passwords. **Agents** work tickets only.
+  Switching someone off or resetting their password signs them out at once.
+
+**Behind the scenes**
+- An email to the support team for every new request.
+- Emails are never lost: each is saved with its ticket and sent through RabbitMQ. If the mail
+  server is down, it's tried again after 30 seconds, 2 minutes, 10 minutes, 1 hour and 6 hours.
+- Rate limits on new requests, status checks and logins.
+- HTTPS with automatic certificates, health checks, request ids in the logs, and daily
+  backups in production.
+
+| | |
+|---|---|
+| ![Ticket detail](docs/screenshots/admin-ticket-detail-desktop-light.png) | ![Status page on a phone](docs/screenshots/customer-status-phone-light.png) |
+
+Every screen, at phone, tablet and desktop size in light and dark mode, is in
+[docs/ui-design.md](docs/ui-design.md#screenshots).
+
+## Tech stack
+| | |
+|---|---|
+| API | Java 21, Spring Boot 4.2, Spring Security (JWT), Spring Data JPA, Bucket4j |
+| Database | PostgreSQL 17, Flyway migrations |
+| Email | Thymeleaf templates, an outbox table and RabbitMQ 4.4 for retries |
+| Websites | React 19, TypeScript, Vite, Material UI, served by nginx |
+| Running it | Docker Compose; Caddy for HTTPS in production; Mailpit catches email in development |
+| Tests | JUnit 5 and Testcontainers, Vitest and Testing Library, Playwright and axe |
+
+## Run it (one command)
+You only need Docker. No Java or Node on your machine.
+
+1. Copy `.env.example` to `.env` and set at least `POSTGRES_PASSWORD`, `JWT_SECRET`
+   (`openssl rand -base64 48`), `ADMIN_PASSWORD` and `RABBITMQ_PASSWORD`.
+2. Build and start everything:
    ```bash
-   docker compose --profile app up -d --build
+   docker compose --profile app up -d --build --wait
    ```
 3. Open:
 
 | What | URL |
 |---|---|
-| Customer App (support request form) | http://localhost:8081 |
-| Admin App (log in with `ADMIN_EMAIL` / `ADMIN_PASSWORD`) | http://localhost:8082 |
+| Customer website (request form, status page at `/status`) | http://localhost:8081 |
+| Admin console (log in with `ADMIN_EMAIL` / `ADMIN_PASSWORD`) | http://localhost:8082 |
 | Mailpit (every email the system sends) | http://localhost:8025 |
-| API + Swagger UI | http://localhost:8080/swagger-ui.html |
+| RabbitMQ management (email queues; `RABBITMQ_USER` / `RABBITMQ_PASSWORD`) | http://localhost:15672 |
+| API and Swagger UI | http://localhost:8080/swagger-ui.html |
 
-The first build takes a few minutes (Maven and npm download their dependencies); later builds reuse Docker's cache. Stop with `docker compose --profile app down` (add `-v` to also delete the database and uploaded files).
+The first build takes a few minutes; later ones reuse Docker's cache. `--wait` returns once
+every container passes its health check. Stop with `docker compose --profile app down`
+(add `-v` to delete the database and the uploaded screenshots too).
 
-The Admin App and the API are bound to `127.0.0.1`, so other machines on the network can't reach them. The Customer App's nginx forwards only `POST /api/tickets` to the API, so the admin API is never reachable through the public site.
+The admin console and the API listen on `127.0.0.1` only. The customer website's nginx
+passes on only `POST /api/tickets` and `POST /api/tickets/status`, so the admin API can't be
+reached through the public site.
 
-## Run Locally for Development
-1. Copy `.env.example` to `.env` and fill in values
-2. Start only the database and the mail catcher: `docker compose up -d`
-3. Run the app: `./mvnw spring-boot:run` (or from IntelliJ)
-4. App runs on http://localhost:8080
+## Production
+```bash
+docker compose -f docker-compose.yml -f docker-compose.prod.yml --profile app up -d --build --wait
+```
+This adds Caddy (HTTPS with Let's Encrypt, admin domain limited to the office's IP
+addresses), JSON logs, and a backup container. The API refuses to start while a setting is
+missing or still an example value, and lists each one.
 
-`docker compose up -d` without `--profile app` never starts the API container, so it can't clash with the API you run from IntelliJ on port 8080.
+[docs/deployment.md](docs/deployment.md) covers the server, DNS, every setting, logs,
+backups, restoring and updating.
 
-### Emails
-Every new ticket sends a confirmation to the customer (CC addresses copied) and a notification to the support team (`APP_BACKOFFICE_EMAIL`). Every reply an admin sends from a ticket's **Notes & replies** section is emailed to the customer, with the CC addresses copied. Internal notes are never emailed. Locally, `docker compose up -d` also starts [Mailpit](https://mailpit.axllent.org/), which catches every email instead of delivering it. Open http://localhost:8025 to read them.
-
-The defaults already point at Mailpit (`localhost:1025`), so no mail settings are needed for local work. Set `APP_MAIL_ENABLED=false` to turn emails off. Tickets are saved either way, and a mail failure never fails the request.
-
-### Frontend
-The Customer App (support request form) and the Admin App (support team console) are separate React apps in `frontend/`. With the backend running, start each one in its own terminal from the repository root:
+## Development
+Run the API from your IDE and the websites with Vite, against a database in Docker:
 
 ```bash
+docker compose up -d                 # PostgreSQL, RabbitMQ and Mailpit only
+./mvnw spring-boot:run               # API on http://localhost:8080
 cd frontend/customer && npm install && npm run dev   # http://localhost:5173
 cd frontend/admin && npm install && npm run dev      # http://localhost:5174
 ```
 
-The Admin App uses the real backend, so log in with the `ADMIN_EMAIL` / `ADMIN_PASSWORD` from your `.env`. To demo it without the backend, turn on mock mode; see [frontend/README.md](frontend/README.md) for mock mode, tests, Docker images and configuration.
+Without `--profile app`, Compose never starts the API container, so it can't clash with the
+one you run on port 8080. The admin console can also run with no backend at all, on made-up
+data: see mock mode in [frontend/README.md](frontend/README.md).
 
-## Environment Variables
-| Variable | Description |
+### Emails
+A new request sends a confirmation to the customer (CC addresses copied) and a notification
+to the support team (`APP_BACKOFFICE_EMAIL`). A reply from a ticket's **Notes & replies** is
+emailed to the customer; an internal note never is. In development, Mailpit catches every
+email; read them at http://localhost:8025. The defaults already point at it.
+
+Each email is saved in the database in the same transaction as its ticket or reply, then
+queued in RabbitMQ and sent. If the mail server is down, it's retried after 30 s, 2 min,
+10 min, 1 h and 6 h, then marked failed and logged. If RabbitMQ is down, emails wait in the
+database until it's back. The customer never waits for any of this. Details in
+[docs/design.md](docs/design.md#64-email-notifications).
+
+## Tests
+| | Where | Run |
+|---|---|---|
+| API: unit and integration tests against a real PostgreSQL (Testcontainers) | `src/test` | `./mvnw verify` |
+| Websites: components and pages, with axe | `frontend/*/src/test` | `npm test` in each app |
+| Browser tests: customers and staff on desktop, Android and iPhone | `e2e/` | see [docs/testing.md](docs/testing.md) |
+| Smoke test of the running stack | `scripts/smoke-test.sh` | `ADMIN_EMAIL=… ADMIN_PASSWORD=… scripts/smoke-test.sh` |
+| Load, spike, soak and abuse tests | `scripts/load-test.mjs` | see the top of the file |
+
+Every pull request runs all of it except the load tests in GitHub Actions, and can't be merged
+until it passes. [docs/testing.md](docs/testing.md) says what each suite covers and how to
+run it.
+
+## Settings
+Everything is set in `.env`; [.env.example](.env.example) explains each value.
+
+| Variable | What it is |
 |---|---|
-| POSTGRES_DB | Database name |
-| POSTGRES_USER | Database user |
-| POSTGRES_PASSWORD | Database password |
-| JWT_SECRET | Signs admin login tokens; at least 32 characters (`openssl rand -base64 48`). The API won't start without it. |
-| JWT_EXPIRY | How long a login lasts, e.g. `1h` (default) |
-| ADMIN_NAME | First admin's display name |
-| ADMIN_EMAIL | First admin's login email; the account is created on startup if missing |
-| ADMIN_PASSWORD | Its password; stored only as a BCrypt hash |
-| MAIL_HOST, MAIL_PORT | SMTP server; defaults `localhost` / `1025` (Mailpit) |
-| MAIL_USERNAME, MAIL_PASSWORD | SMTP login; empty for Mailpit |
-| MAIL_SMTP_AUTH, MAIL_STARTTLS | `true` for a real SMTP server (usually port 587); `false` for Mailpit |
-| APP_MAIL_FROM | Sender of every email, e.g. `CompWeb Support <no-reply@compwebsol.in>` |
-| APP_BACKOFFICE_EMAIL | Support team address that receives every new ticket |
-| APP_MAIL_ENABLED | `false` turns emails off (default `true`) |
-| APP_MAIL_TIME_ZONE | Time zone for dates in emails (default `Asia/Kolkata`) |
+| `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD` | the database |
+| `JWT_SECRET` | signs admin logins; at least 32 characters (`openssl rand -base64 48`). Changing it signs everyone out |
+| `JWT_EXPIRY` | how long a login lasts, e.g. `1h` (default) |
+| `ADMIN_NAME`, `ADMIN_EMAIL`, `ADMIN_PASSWORD` | the first admin, created at startup if no user has that email. Further people are added on the Team page |
+| `MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD` | the SMTP server; defaults to Mailpit |
+| `MAIL_SMTP_AUTH`, `MAIL_STARTTLS` | `true` for a real SMTP server |
+| `APP_MAIL_FROM` | sender of every email |
+| `APP_BACKOFFICE_EMAIL` | the support team's address; gets every new request |
+| `APP_MAIL_ENABLED` | `false` turns emails off |
+| `APP_MAIL_TIME_ZONE` | time zone for dates in emails (default `Asia/Kolkata`) |
+| `APP_MAIL_RETRY_DELAYS` | when to retry a failed email (default `30s,2m,10m,1h,6h`) |
+| `RABBITMQ_USER`, `RABBITMQ_PASSWORD` | the email queue; RabbitMQ creates this user on its first start |
+| `APP_RATE_LIMIT_ENABLED` | keep `true`; `false` only for load and browser tests |
+| `CUSTOMER_DOMAIN`, `ADMIN_DOMAIN`, `ADMIN_ALLOWED_IPS`, `ACME_EMAIL` | production only: domains, office addresses, Let's Encrypt contact |
+| `BACKUP_INTERVAL_HOURS`, `BACKUP_KEEP_DAYS` | production only: backups (defaults 24 and 14) |
 
 ## Architecture
 ```
-Customer App (nginx :8081) ── POST /api/tickets only ──┐
-                                                       ├──► Spring Boot API (:8080) ──► PostgreSQL
-Admin App (nginx :8082, this machine only) ── /api/* ──┘           │
-                                                                   └──► SMTP (Mailpit in development)
+                      ┌─ Customer website (nginx) ── POST /api/tickets, /api/tickets/status ─┐
+Internet ── Caddy ────┤                                                                      ├──► Spring Boot API ──► PostgreSQL
+  (HTTPS, production) └─ Admin console (nginx, office IPs only) ── /api/* ────────────────────┘          │
+                                                                                          RabbitMQ ◄────┘ email queue
+                                                                                              └──► email worker ──► SMTP
 ```
-Full design: [docs/design.md](docs/design.md).
 
-## API Documentation
-Swagger UI at http://localhost:8080/swagger-ui.html while the API is running. For admin endpoints, log in with `POST /api/auth/login`, then click **Authorize** and paste the `accessToken`.
+| Document | What's in it |
+|---|---|
+| [docs/design.md](docs/design.md) | requirements, data model, business rules, flows, API, validation, security, rate limits |
+| [docs/ui-design.md](docs/ui-design.md) | the visual design, accessibility, and screenshots of every page |
+| [docs/deployment.md](docs/deployment.md) | running it in production |
+| [docs/testing.md](docs/testing.md) | the test suites and how to run them |
+| [frontend/README.md](frontend/README.md) | the two websites: mock mode, tests, Docker images, configuration |
+| [CHANGELOG.md](CHANGELOG.md) | what each version added |
+| Swagger UI | every endpoint, at http://localhost:8080/swagger-ui.html while the API runs (off in production). Log in with `POST /api/auth/login`, click **Authorize** and paste the `accessToken` |
 
-## CI
-Every pull request runs three jobs (`.github/workflows/ci.yml`):
-1. **build**: backend tests (`./mvnw verify`, with Testcontainers)
-2. **frontend**: lint, tests and build for both apps
-3. **docker**: builds all images, starts the full stack and runs [`scripts/smoke-test.sh`](scripts/smoke-test.sh), which submits a ticket with a screenshot through the Customer App, logs in through the Admin App, downloads the screenshot, checks both emails in Mailpit, then adds a note and a reply and checks that only the reply is emailed
+## Project layout
+```
+src/                 Spring Boot API (Java), Flyway migrations in src/main/resources/db/migration
+frontend/customer/   customer website (form and status page)
+frontend/admin/      admin console
+frontend/screenshots/ screenshots of every page, with an axe check in a real browser
+e2e/                 Playwright browser tests
+deploy/Caddyfile     HTTPS proxy for production
+scripts/             smoke test, load test, backup and restore
+docs/                design, UI design, deployment, testing, ER diagram, screenshots
+docker-compose.yml   the whole system; docker-compose.prod.yml adds production
+```
