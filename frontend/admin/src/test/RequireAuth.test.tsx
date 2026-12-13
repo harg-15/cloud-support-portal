@@ -47,7 +47,7 @@ describe('RequireAuth', () => {
       accessToken: 'token',
       tokenType: 'Bearer',
       expiresIn: 3600,
-      admin: { id: 1, name: 'Support Admin', email: 'admin@compwebsol.in' },
+      admin: { id: 1, name: 'Support Admin', email: 'admin@compwebsol.in', role: 'ADMIN', mustChangePassword: false },
     })
     const user = userEvent.setup()
     renderAt('/tickets?status=OPEN')
