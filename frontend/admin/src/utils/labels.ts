@@ -1,6 +1,6 @@
 import type { Theme } from '@mui/material/styles'
 import type { SystemStyleObject } from '@mui/system'
-import type { CommentType, ComplaintType, Priority, TicketStatus } from '../types.ts'
+import type { CommentType, ComplaintType, Priority, Role, TicketStatus } from '../types.ts'
 
 interface ToneColours {
   text: string
@@ -72,6 +72,13 @@ export const COMMENT_TYPES: Record<CommentType, { label: string; tone: Tone }> =
   INTERNAL_NOTE: { label: 'Internal note', tone: TONES.amber },
   CUSTOMER_REPLY: { label: 'Reply to customer', tone: TONES.blue },
 }
+
+export const ROLES: Record<Role, { label: string; description: string; tone: Tone }> = {
+  ADMIN: { label: 'Admin', description: 'Works on tickets and manages the team.', tone: TONES.purple },
+  AGENT: { label: 'Agent', description: 'Works on tickets.', tone: TONES.grey },
+}
+// A team member who's been switched off
+export const INACTIVE_TONE = TONES.red
 
 type ToneKey = keyof ToneColours
 
