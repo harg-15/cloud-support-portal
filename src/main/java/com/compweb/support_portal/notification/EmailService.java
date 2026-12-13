@@ -10,11 +10,13 @@ import org.thymeleaf.context.Context;
 
 import java.nio.charset.StandardCharsets;
 import java.time.format.DateTimeFormatter;
+import java.util.List;
 import java.util.Locale;
 
 /**
- * Builds the ticket emails from Thymeleaf templates (src/main/resources/templates/email/)
- * and sends them over SMTP. Throws on failure; the caller decides what a failure means.
+ * Writes the ticket emails from Thymeleaf templates (src/main/resources/templates/email/), and
+ * sends a finished email over SMTP. Writing happens when the ticket or reply is saved; sending
+ * happens later, from the queue (see {@link EmailWorker}).
  */
 @Service
 public class EmailService {
@@ -32,22 +34,22 @@ public class EmailService {
     }
 
     /** "We received your request" to the customer, with the CC addresses copied. */
-    public void sendCustomerConfirmation(TicketCreatedEvent ticket) {
+    public MailDraft customerConfirmation(TicketCreatedEvent ticket) {
         String subject = "[%s] We received your request: %s".formatted(ticket.ticketNo(), oneLine(ticket.subject()));
         String html = templates.process("email/ticket-created-customer", context(ticket));
-        send(subject, html, ticket.email(), ticket.ccEmails().toArray(String[]::new));
+        return new MailDraft(ticket.email(), ticket.ccEmails(), subject, html);
     }
 
     /** "New ticket" to the support team, with every field the customer sent. */
-    public void sendBackofficeNotification(TicketCreatedEvent ticket) {
+    public MailDraft backofficeNotification(TicketCreatedEvent ticket) {
         String subject = "[%s] New %s (%s) from %s".formatted(ticket.ticketNo(), label(ticket.complaintType()),
                 label(ticket.priority()), oneLine(ticket.organizationName()));
         String html = templates.process("email/ticket-created-backoffice", context(ticket));
-        send(subject, html, properties.backoffice());
+        return new MailDraft(properties.backoffice(), List.of(), subject, html);
     }
 
     /** A support team reply to the customer, with the CC addresses copied. Internal notes never come here. */
-    public void sendCustomerReply(CustomerReplyEvent reply) {
+    public MailDraft customerReply(CustomerReplyEvent reply) {
         String subject = "[%s] Reply to your request: %s".formatted(reply.ticketNo(), oneLine(reply.subject()));
         Context context = new Context(Locale.ENGLISH);
         context.setVariable("ticketNo", reply.ticketNo());
@@ -57,20 +59,22 @@ public class EmailService {
         context.setVariable("authorName", reply.authorName());
         context.setVariable("repliedAt", CREATED_AT.format(reply.repliedAt().atZone(properties.timeZone())));
         String html = templates.process("email/ticket-reply-customer", context);
-        send(subject, html, reply.email(), reply.ccEmails().toArray(String[]::new));
+        return new MailDraft(reply.email(), reply.ccEmails(), subject, html);
     }
 
-    private void send(String subject, String html, String to, String... cc) {
+    /** Sends one email over SMTP. Throws a MailException if the server can't be reached or refuses it. */
+    void send(OutboxEmail email) {
         // The preparator form lets Spring turn the checked MessagingException into its own MailException
         mailSender.send(mimeMessage -> {
             MimeMessageHelper message = new MimeMessageHelper(mimeMessage, StandardCharsets.UTF_8.name());
             message.setFrom(properties.from());
-            message.setTo(to);
-            if (cc.length > 0) {
-                message.setCc(cc);
+            message.setTo(email.getToAddress());
+            List<String> cc = email.cc();
+            if (!cc.isEmpty()) {
+                message.setCc(cc.toArray(String[]::new));
             }
-            message.setSubject(subject);
-            message.setText(html, true);   // true = HTML
+            message.setSubject(email.getSubject());
+            message.setText(email.getBody(), true);   // true = HTML
         });
     }
 
