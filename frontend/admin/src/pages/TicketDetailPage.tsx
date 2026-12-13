@@ -22,6 +22,7 @@ import SectionCard from '../components/SectionCard.tsx'
 import StatusChanger from '../components/StatusChanger.tsx'
 import StatusChip from '../components/StatusChip.tsx'
 import TicketComments from '../components/TicketComments.tsx'
+import TicketHistory from '../components/TicketHistory.tsx'
 import useRequest from '../hooks/useRequest.ts'
 import { formatDateTime } from '../utils/format.ts'
 import { COMPLAINT_TYPES, statusLabel } from '../utils/labels.ts'
@@ -97,7 +98,12 @@ export default function TicketDetailPage() {
     [setData],
   )
 
-  const handleCommentAdded = useCallback((message: string) => setToast({ severity: 'success', message }), [])
+  // Bumped after a note or reply, which don't change the ticket itself, so the history reloads
+  const [comments, setComments] = useState(0)
+  const handleCommentAdded = useCallback((message: string) => {
+    setComments((n) => n + 1)
+    setToast({ severity: 'success', message })
+  }, [])
 
   const handleDeleted = useCallback(() => {
     navigate('/tickets', { state: { notice: `Ticket ${data?.ticketNo ?? ''} deleted.` } })
@@ -300,6 +306,8 @@ export default function TicketDetailPage() {
               ]}
             />
           </SectionCard>
+
+          <TicketHistory ticketId={ticket.id} version={`${ticket.updatedAt}:${comments}`} />
         </Box>
       </Box>
 
