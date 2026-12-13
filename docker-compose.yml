@@ -1,9 +1,9 @@
 # Two ways to use this file:
 #
-#   docker compose up -d                          → only Postgres + Mailpit
+#   docker compose up -d                          → only Postgres, RabbitMQ and Mailpit
 #                                                    (run the API from IntelliJ and the apps with npm run dev)
 #   docker compose --profile app up -d --build    → the whole system in containers
-#                                                    (API, Customer App, Admin App, Postgres, Mailpit)
+#                                                    (API, Customer App, Admin App, Postgres, RabbitMQ, Mailpit)
 #
 # Services in the "app" profile only start when that profile is asked for, so the everyday
 # development command never fights IntelliJ for port 8080.
@@ -28,6 +28,28 @@ services:
       timeout: 3s
       retries: 20
 
+  # Queues the emails, and holds them for a retry when the mail server is down.
+  # Management UI (queues, waiting and failed emails): http://localhost:15672
+  rabbitmq:
+    image: rabbitmq:4.4.1-management-alpine
+    container_name: support-portal-mq
+    # RabbitMQ names its data folder after the host name, so it has to stay the same
+    hostname: rabbitmq
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:-portal}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:?set RABBITMQ_PASSWORD in .env (see .env.example)}
+    ports:
+      - "127.0.0.1:5672:5672"     # AMQP, for the API run from IntelliJ
+      - "127.0.0.1:15672:15672"   # management UI
+    volumes:
+      - rabbitmq:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "check_port_connectivity"]
+      interval: 10s
+      timeout: 10s
+      retries: 12
+    restart: unless-stopped
+
   # Local SMTP server that catches every email the API sends; nothing reaches a real inbox.
   # Read them at http://localhost:8025
   mailpit:
@@ -49,6 +71,8 @@ services:
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB}
       MAIL_HOST: mailpit
       MAIL_PORT: "1025"
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_USER: ${RABBITMQ_USER:-portal}
       ATTACHMENTS_DIR: /app/uploads
       # On unless you start the stack with APP_RATE_LIMIT_ENABLED=false, e.g. for scripts/load-test.mjs
       APP_RATE_LIMIT_ENABLED: ${APP_RATE_LIMIT_ENABLED:-true}
@@ -58,6 +82,8 @@ services:
       - uploads:/app/uploads    # attachments survive container restarts and rebuilds
     depends_on:
       postgres:
+        condition: service_healthy
+      rabbitmq:
         condition: service_healthy
       mailpit:
         condition: service_started
@@ -89,3 +115,4 @@ services:
 volumes:
   pgdata:
   uploads:
+  rabbitmq:

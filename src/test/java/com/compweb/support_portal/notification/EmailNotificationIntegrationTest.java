@@ -16,9 +16,11 @@ import jakarta.mail.Message.RecipientType;
 import jakarta.mail.MessagingException;
 import jakarta.mail.internet.InternetAddress;
 import jakarta.mail.internet.MimeMessage;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.extension.RegisterExtension;
+import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.system.CapturedOutput;
@@ -66,7 +68,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         "app.mail.enabled=true",
         "app.mail.from=CompWeb Support <no-reply@compwebsol.in>",
         "app.mail.backoffice=support-team@compwebsol.in",
-        "spring.mail.host=127.0.0.1"
+        "spring.mail.host=127.0.0.1",
+        // Short delays, so the retry tests take seconds
+        "app.mail.retry-delays=1s,2s",
+        "app.mail.relay-interval=200ms"
 })
 @ExtendWith(OutputCaptureExtension.class)
 class EmailNotificationIntegrationTest {
@@ -116,6 +121,18 @@ class EmailNotificationIntegrationTest {
 
     @Autowired
     private SupportTicketRepository tickets;
+
+    @Autowired
+    private OutboxEmailRepository outbox;
+
+    @Autowired
+    private RabbitTemplate rabbit;
+
+    // Emails still retrying from an earlier test are skipped once their row is gone
+    @BeforeEach
+    void emptyOutbox() {
+        jdbc.update("DELETE FROM email_outbox");
+    }
 
     @Test
     void sendsCustomerConfirmationAndBackofficeNotification() throws Exception {
@@ -179,6 +196,79 @@ class EmailNotificationIntegrationTest {
         await().during(Duration.ofSeconds(2)).atMost(Duration.ofSeconds(3))
                 .until(() -> greenMail.getReceivedMessages().length == 0);
         assertThat(ticketCount(ticketNo)).isZero();
+        assertThat(outbox.count()).isZero();   // the emails were rolled back with the ticket
+    }
+
+    @Test
+    void retriesUntilTheMailServerIsBack(CapturedOutput output) throws Exception {
+        greenMail.stop();
+        String ticketNo = createTicket(TICKET);
+        await().atMost(Duration.ofSeconds(10)).untilAsserted(() -> assertThat(output.getOut())
+                .contains("Could not send customer confirmation email for ticket " + ticketNo + " (attempt 1), trying again in 1s"));
+
+        greenMail.start();
+
+        await().atMost(Duration.ofSeconds(15)).until(() -> greenMail.getReceivedMessages().length == 4);
+        assertThat(outbox.findByTicketNoOrderById(ticketNo)).hasSize(2).allSatisfy(email -> {
+            assertThat(email.getStatus()).isEqualTo(EmailStatus.SENT);
+            assertThat(email.getAttempts()).isGreaterThan(1);
+            assertThat(email.getLastError()).isNull();
+            assertThat(email.getSentAt()).isNotNull();
+        });
+    }
+
+    @Test
+    void givesUpAfterTheLastRetry(CapturedOutput output) throws Exception {
+        greenMail.stop();
+        String ticketNo = createTicket(TICKET);
+
+        // The first attempt, then one after each of the two retry delays
+        await().atMost(Duration.ofSeconds(20)).until(() -> outbox.findByTicketNoOrderById(ticketNo).stream()
+                .allMatch(email -> email.getStatus() == EmailStatus.FAILED));
+        assertThat(outbox.findByTicketNoOrderById(ticketNo)).allSatisfy(email -> {
+            assertThat(email.getAttempts()).isEqualTo(3);
+            assertThat(email.getLastError()).contains("ConnectException");
+        });
+        assertThat(output.getOut())
+                .contains("Gave up on customer confirmation email for ticket " + ticketNo + " after 3 attempts")
+                .contains("Gave up on back-office notification email for ticket " + ticketNo + " after 3 attempts")
+                .doesNotContain("The application is running slow.");
+
+        // Parked in email.failed, to look at in the RabbitMQ management UI
+        List<String> parked = new java.util.ArrayList<>();
+        await().atMost(Duration.ofSeconds(5)).untilAsserted(() -> {
+            Object id = rabbit.receiveAndConvert(EmailQueues.FAILED);
+            if (id != null) {
+                parked.add(id.toString());
+            }
+            assertThat(parked).containsAll(outbox.findByTicketNoOrderById(ticketNo).stream()
+                    .map(email -> email.getId().toString()).toList());
+        });
+    }
+
+    @Test
+    void sendsEachEmailOnceWhenRabbitDeliversItTwice() throws Exception {
+        String ticketNo = createTicket(TICKET);
+        await().atMost(Duration.ofSeconds(10)).until(() -> greenMail.getReceivedMessages().length == 4);
+
+        for (OutboxEmail email : outbox.findByTicketNoOrderById(ticketNo)) {
+            rabbit.convertAndSend("", EmailQueues.SEND, email.getId().toString());
+        }
+
+        await().during(Duration.ofSeconds(2)).atMost(Duration.ofSeconds(3))
+                .until(() -> greenMail.getReceivedMessages().length == 4);
+    }
+
+    @Test
+    void sendsAgainAnEmailRabbitLost() throws Exception {
+        // As if RabbitMQ lost the message: queued, and due long ago
+        jdbc.update("""
+                INSERT INTO email_outbox (kind, ticket_no, to_address, subject, body, status, due_at)
+                VALUES ('CUSTOMER_REPLY', 'CW-20261213-0099', 'rahul@customer.com', 'Lost reply', '<p>Hello</p>',
+                        'QUEUED', now() - interval '1 hour')""");
+
+        await().atMost(Duration.ofSeconds(10)).until(() -> greenMail.getReceivedMessages().length == 1);
+        assertThat(greenMail.getReceivedMessages()[0].getSubject()).isEqualTo("Lost reply");
     }
 
     @Test

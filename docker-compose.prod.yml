@@ -14,6 +14,11 @@ services:
     ports: !reset []
     restart: unless-stopped
 
+  # Management UI on the server's own localhost only: reach it with an SSH tunnel
+  rabbitmq:
+    ports: !override
+      - "127.0.0.1:15672:15672"
+
   # Development only
   mailpit:
     profiles: ["dev"]
@@ -27,6 +32,8 @@ services:
       MAIL_PORT: !reset null
     depends_on: !override
       postgres:
+        condition: service_healthy
+      rabbitmq:
         condition: service_healthy
 
   customer:

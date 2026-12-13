@@ -26,7 +26,7 @@ internal admin application to view, search and manage all requests.
 Customer App (React) ──┐
                        ├──► Spring Boot API ──► PostgreSQL
 Admin App (React) ─────┘          │
-                                  └──► SMTP mail server
+                                  └──► RabbitMQ ──► Spring Boot API (email worker) ──► SMTP mail server
 ```
 
 | Component | Responsibility |
@@ -34,7 +34,8 @@ Admin App (React) ─────┘          │
 | Customer App | Public website with the support request form |
 | Admin App | Internal website for the support team; reachable only from the company network; requires login |
 | Spring Boot API | All business logic: validation, ticket numbers, storage, emails. Both apps talk only to this API. |
-| PostgreSQL | Stores tickets, attachment details, comments and admin users |
+| PostgreSQL | Stores tickets, attachment details, comments, admin users, history and the emails to send |
+| RabbitMQ | Queues the emails and holds them for a retry while the mail server is down (section 6.4) |
 | SMTP mail server | Sends notification emails (Mailpit in development) |
 
 ### Repository structure
@@ -43,18 +44,23 @@ cloud-support-portal/
 ├── src/                ← Spring Boot API
 ├── frontend/customer/  ← Customer App
 ├── frontend/admin/     ← Admin App
-├── docs/               ← design and diagrams
-├── scripts/            ← smoke test for the Docker stack (run by CI)
+├── frontend/screenshots/ ← screenshots and axe checks of every page
+├── e2e/                ← browser tests (Playwright)
+├── deploy/             ← Caddy configuration for HTTPS in production
+├── docs/               ← design, UI design, deployment, testing, diagrams
+├── scripts/            ← smoke test, load test, backup and restore
 ├── Dockerfile          ← API image
-└── docker-compose.yml  ← runs the full system locally
+├── docker-compose.yml  ← runs the full system locally
+└── docker-compose.prod.yml ← production additions (see deployment.md)
 ```
 
 ### Running in Docker
-`docker compose --profile app up -d --build` starts five containers:
+`docker compose --profile app up -d --build` starts six containers:
 
 | Service | Image | Port on the host | Notes |
 |---|---|---|---|
 | postgres | postgres:17 | 5433 | data in the `pgdata` volume; health check so the API waits until it accepts connections |
+| rabbitmq | rabbitmq:4.4.1-management-alpine | 127.0.0.1:5672, 127.0.0.1:15672 (management UI) | email queues; messages in the `rabbitmq` volume |
 | mailpit | axllent/mailpit | 1025 (SMTP), 8025 (web) | catches every email in development |
 | backend | built from `Dockerfile` | 127.0.0.1:8080 | runs as a non-root user; attachments in the `uploads` volume |
 | customer | built from `frontend/customer` | 8081 | nginx; forwards only `POST /api/tickets` and `POST /api/tickets/status` to the API |
@@ -64,7 +70,9 @@ The API image is built in two stages: a JDK stage compiles the jar (dependencies
 separate cached layer, so a code change doesn't download them again), and the final
 stage holds only a JRE and the jar. Tests are not run inside the image build because
 they need Docker (Testcontainers); CI runs them first, then builds the images and runs
-an end-to-end smoke test against the running stack.
+a smoke test and the browser tests against the running stack ([testing.md](testing.md)).
+Every container has a health check, so `docker compose up --wait` returns only once the
+whole system works.
 
 Without `--profile app`, `docker compose up -d` starts only postgres and mailpit, for
 development with the API running from the IDE.
@@ -198,11 +206,26 @@ only ever added. The migration that created the table also wrote the history kno
 existing data: a CREATED row for every ticket, a row for every note and reply, and a DELETED
 row for tickets already deleted.
 
-### 4.6 Relationships
+### 4.6 email_outbox
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| id | BIGINT | yes | primary key; the RabbitMQ messages carry only this |
+| kind | VARCHAR(30) | yes | CUSTOMER_CONFIRMATION, BACKOFFICE_NOTIFICATION or CUSTOMER_REPLY |
+| ticket_no | VARCHAR(20) | yes | for logs and lookups; no foreign key, so a deleted ticket's emails still go |
+| to_address, cc_addresses | VARCHAR(255), TEXT | yes | CC comma separated, empty when none |
+| subject, body | TEXT | yes | the finished email, rendered when the ticket or reply was saved |
+| status | VARCHAR(10) | yes | PENDING, QUEUED, SENT or FAILED (section 6.4) |
+| attempts | INT | yes | sending attempts so far |
+| last_error | TEXT | no | why the last attempt failed |
+| created_at, due_at, sent_at | TIMESTAMPTZ | created and due yes | due_at: when the email is next expected in the send queue |
+
+Sent rows are removed after 30 days.
+
+### 4.7 Relationships
 - A ticket has 0–5 attachments. Each attachment belongs to one ticket.
 - A ticket has 0 or more comments. Each comment is written by one admin.
 
-### 4.7 Design decisions
+### 4.8 Design decisions
 - **Text columns instead of database enums** for priority, status, type: new
   values can be added without a schema change. Allowed values are enforced in
   Java and by CHECK constraints.
@@ -308,42 +331,71 @@ customer should not wait for it, and a mail failure must never lose a ticket.
 Creating a ticket sends two emails: a confirmation to the customer (CC
 addresses copied) and a notification with every field to the support team.
 Each reply to a customer sends one email, to the customer with the CC
-addresses copied. It follows the same steps below, with a `CustomerReplyEvent`
-and the `ticket-reply-customer` template.
+addresses copied. Internal notes are never emailed.
+
+Emails are **reliable**: once a ticket or reply is saved, its emails are sent,
+even if the mail server or RabbitMQ is down at that moment. They go out when
+it's back, and never twice.
 
 ```
-TicketService.create ──► TicketCreatedEvent ──► (transaction commits)
-                                                      │
-                                    TicketEmailListener on a "mail-" thread
-                                                      │
-                                Thymeleaf template ──► SMTP ──► inbox
+TicketService.create ──► TicketCreatedEvent ──► EmailOutbox
+       └──────────── one transaction ────────────────┘ writes rows into email_outbox
+                                                                  │
+                         OutboxRelay (every second) ──► RabbitMQ: email.send
+                                                                  │
+                                                     EmailWorker ──► SMTP ──► inbox
+                                                          │ mail server failed
+                                                          ▼
+                    email.retry.30s / 2m / 10m / 1h / 6h ──(after the delay)──► email.send
+                                                          │ last retry failed
+                                                          ▼
+                                                    email.failed, row FAILED
 ```
 
-1. After saving the ticket, `TicketService` publishes a `TicketCreatedEvent`.
-   The event is a copy of plain values, never the JPA entity, because the
-   listener runs on another thread after the transaction has closed.
-2. The listener runs only **after the transaction commits**. A request that
-   fails and rolls back never sends an email for a ticket that doesn't exist.
-3. It runs **asynchronously** on a small pool reserved for mail (2–4 threads,
-   up to 500 waiting emails). The API answers without waiting for SMTP, and a
-   slow mail server can't use up the threads that serve requests.
-4. Each email is rendered from a Thymeleaf template
-   (`src/main/resources/templates/email/`). Templates only use `th:text`, so
-   anything the customer typed is HTML-escaped.
-5. Each email is sent separately, with 5-second connect, read and write timeouts.
+1. **Outbox.** In the transaction that saves the ticket or reply, `EmailOutbox`
+   renders each email from its Thymeleaf template
+   (`src/main/resources/templates/email/`) and saves it in `email_outbox` with
+   status `PENDING`. The ticket and its emails are saved together or not at
+   all: a request that rolls back emails nobody, and a saved ticket can't lose
+   its emails. Templates only use `th:text`, so anything the customer typed is
+   HTML-escaped.
+2. **Relay.** Every second, `OutboxRelay` takes up to 100 `PENDING` emails
+   (`FOR UPDATE SKIP LOCKED`, so two API instances never take the same one) and
+   publishes their ids to the `email.send` queue. It marks them `QUEUED` only
+   after RabbitMQ **confirms** it has stored them. While RabbitMQ is down the
+   emails stay `PENDING`, with one warning in the log, and go out once it's
+   back.
+3. **Worker.** `EmailWorker` (2–4 consumers) loads the email and sends it, with
+   5-second connect, read and write timeouts. On success the row becomes
+   `SENT`. A slow mail server only ties up these consumers, never the threads
+   that serve requests.
+4. **Retries.** If the mail server can't be reached or refuses the email, the
+   worker records the attempt and the reason, then puts the id in the retry
+   queue for the next delay: 30 s, 2 min, 10 min, 1 h, 6 h
+   (`APP_MAIL_RETRY_DELAYS`). Retry queues have no consumer: a message waits
+   out the queue's TTL and is dead-lettered back to `email.send`. That covers a
+   mail server that is down for about 7 hours.
+5. **Giving up.** After the last retry the row becomes `FAILED`, with the last
+   error, the id is parked in `email.failed`, and an ERROR is logged with the
+   ticket number. The support team can still find the ticket in the admin app.
+   To send failed emails again, see [deployment.md](deployment.md#emails).
 
-**When the mail server is down or rejects a message:** the ticket is already
-saved and the customer already has the ticket number. The failure is logged at
-ERROR with the ticket number and the reason (the customer's message is never
-logged), and the other email is still attempted. The email is not retried, so
-the support team can find the ticket in the admin app and contact the customer.
-If the pool's queue is ever full, further emails are dropped and logged rather
-than slowing down ticket creation. Automatic retries belong with the message
-queue in section 11.
+**No duplicates, nothing lost:**
+- Queues are durable and messages persistent, so a RabbitMQ restart keeps them.
+- The worker skips an email whose row is already `SENT` or `FAILED`, so a
+  message delivered twice sends one email.
+- A `QUEUED` email more than 15 minutes past its due time was lost by RabbitMQ
+  (for example its disk was wiped). The relay publishes it again.
+- The source of truth is the database, which is backed up. RabbitMQ only holds
+  ids and needs no backup.
 
-**Rationale for no retry yet:** a retry after a failure part-way through
-sending can deliver the same email twice. Doing it safely needs a stored outbox
-with delivery status, which is part of the planned message queue.
+The one case that can still send an email twice: the mail server accepts it and
+the API stops before marking it `SENT`. That is rare, and a second copy is
+better than no email.
+
+Sent emails stay in `email_outbox` for 30 days, to answer "did it go out?", and
+are then removed. Logs carry the ticket number, the kind of email, the attempt
+and the reason, never the customer's message or the reply.
 
 ### 6.5 Ticket history
 Every change to a ticket writes a `ticket_event` row in the same database transaction as the
@@ -539,6 +591,5 @@ restores.
 All limits are configurable without code changes.
 
 ## 11. Future enhancements
-- Reliable email delivery through a message queue with automatic retries
 - Assign tickets to specific support staff
 - SLA tracking based on priority

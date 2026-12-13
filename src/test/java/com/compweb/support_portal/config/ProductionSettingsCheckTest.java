@@ -21,7 +21,9 @@ class ProductionSettingsCheckTest {
                 .withProperty("MAIL_SMTP_AUTH", "true")
                 .withProperty("MAIL_STARTTLS", "true")
                 .withProperty("APP_BACKOFFICE_EMAIL", "cloudsupport@compwebsol.in")
-                .withProperty("APP_MAIL_FROM", "CompWeb Support <no-reply@compwebsol.in>");
+                .withProperty("APP_MAIL_FROM", "CompWeb Support <no-reply@compwebsol.in>")
+                .withProperty("RABBITMQ_USER", "portal")
+                .withProperty("RABBITMQ_PASSWORD", "a-long-rabbitmq-secret");
         environment.setActiveProfiles("prod");
         return environment;
     }
