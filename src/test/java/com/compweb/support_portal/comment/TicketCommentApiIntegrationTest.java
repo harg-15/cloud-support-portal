@@ -49,7 +49,7 @@ class TicketCommentApiIntegrationTest {
 
     @BeforeEach
     void emptyTablesAndLogIn() throws Exception {
-        jdbc.execute("TRUNCATE ticket_comment, ticket_attachment, support_ticket RESTART IDENTITY");
+        jdbc.execute("TRUNCATE ticket_event, ticket_comment, ticket_attachment, support_ticket RESTART IDENTITY");
         jdbc.update("DELETE FROM admin_user WHERE email <> ?", AdminLogin.EMAIL);
         token = AdminLogin.token(mockMvc);
     }
