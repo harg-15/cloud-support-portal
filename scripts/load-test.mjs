@@ -282,6 +282,7 @@ execFileSync('docker', ['compose', '--profile', 'app', 'exec', '-T', '-w', '/app
   input: files.join('\n'),
 })
 const purged = psql(`BEGIN;
+DELETE FROM email_outbox WHERE ticket_no IN (SELECT ticket_no FROM support_ticket WHERE ${MINE});
 DELETE FROM ticket_event WHERE ticket_id IN (SELECT id FROM support_ticket WHERE ${MINE});
 DELETE FROM ticket_comment WHERE ticket_id IN (SELECT id FROM support_ticket WHERE ${MINE});
 DELETE FROM ticket_attachment WHERE ticket_id IN (SELECT id FROM support_ticket WHERE ${MINE});

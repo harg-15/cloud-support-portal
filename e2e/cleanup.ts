@@ -38,6 +38,7 @@ export default async function cleanup() {
   if (files.length) compose(['exec', '-T', '-w', '/app/uploads', 'backend', 'xargs', 'rm', '-f', '--'], files.join('\n'))
 
   psql(`BEGIN;
+DELETE FROM email_outbox WHERE ticket_no IN (SELECT ticket_no FROM support_ticket WHERE ${TICKETS});
 DELETE FROM ticket_event WHERE ticket_id IN (SELECT id FROM support_ticket WHERE ${TICKETS})
   OR admin_user_id IN (SELECT id FROM admin_user WHERE ${PEOPLE});
 DELETE FROM ticket_comment WHERE ticket_id IN (SELECT id FROM support_ticket WHERE ${TICKETS});
