@@ -96,6 +96,7 @@ Everyone on the team can:
 - Add internal notes visible only to the support team
 - Reply to the customer (saved on the ticket and sent by email)
 - Delete a ticket (soft delete)
+- See a ticket's history: who changed what, and when (section 6.5)
 - Change their own name and password (changing the password signs out their other sessions)
 
 Admins can also:
@@ -179,11 +180,27 @@ The first admin is created at startup from `ADMIN_NAME`, `ADMIN_EMAIL` and
 migration. An existing user is never changed by a restart. Everyone else is added from the
 Team page.
 
-### 4.5 Relationships
+### 4.5 ticket_event
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| id | BIGINT | yes | primary key |
+| ticket_id | BIGINT | yes | foreign key to support_ticket |
+| admin_user_id | BIGINT | no | who did it; empty when the customer did (submitting the ticket) |
+| type | VARCHAR(20) | yes | CREATED, STATUS_CHANGED, EDITED, NOTE_ADDED, REPLY_SENT or DELETED |
+| field | VARCHAR(30) | for STATUS_CHANGED and EDITED | status, priority, complaintType, subject, contactNo or serverNameOrIp |
+| old_value, new_value | TEXT | no | the field before and after; enum fields hold the name (HIGH) |
+| created_at | TIMESTAMPTZ | yes | |
+
+One row per changed field, so an edit that changes three fields writes three rows. Rows are
+only ever added. The migration that created the table also wrote the history known from
+existing data: a CREATED row for every ticket, a row for every note and reply, and a DELETED
+row for tickets already deleted.
+
+### 4.6 Relationships
 - A ticket has 0–5 attachments. Each attachment belongs to one ticket.
 - A ticket has 0 or more comments. Each comment is written by one admin.
 
-### 4.6 Design decisions
+### 4.7 Design decisions
 - **Text columns instead of database enums** for priority, status, type: new
   values can be added without a schema change. Allowed values are enforced in
   Java and by CHECK constraints.
@@ -326,6 +343,20 @@ queue in section 11.
 sending can deliver the same email twice. Doing it safely needs a stored outbox
 with delivery status, which is part of the planned message queue.
 
+### 6.5 Ticket history
+Every change to a ticket writes a `ticket_event` row in the same database transaction as the
+change itself (the recorder refuses to run outside one). So the history can't miss a change,
+and a change that fails or is refused (an invalid status move, editing a closed ticket) leaves
+no trace. Saving the edit dialog without changing anything adds nothing.
+
+The ticket page shows the history newest first, as "Priya Nair changed priority from Low to
+High" with the time; the latest six are shown, with a button for the rest. It reloads after
+every change made on the page. Notes and replies appear as "added an internal note" and
+"replied to the customer"; their text stays in the notes section.
+
+A deleted ticket's history stays in the database, including who deleted it, but like the
+ticket itself it is no longer shown (`/history` answers 404).
+
 ## 7. API
 
 | Method | Path | Access | Purpose | Status |
@@ -341,6 +372,7 @@ with delivery status, which is part of the planned message queue.
 | GET | /api/admin/tickets/{id}/attachments/{attachmentId} | Admin | View or download a file | Done |
 | GET | /api/admin/tickets/{id}/comments | Admin | List notes and replies, oldest first, with the author's name | Done |
 | POST | /api/admin/tickets/{id}/comments | Admin | Add a note or reply (section 6.2); 409 if closed | Done |
+| GET | /api/admin/tickets/{id}/history | Admin | Who changed what and when, oldest first (section 6.5) | Done |
 | GET | /api/admin/me | Signed in | The signed-in person's account | Done |
 | PUT | /api/admin/me | Signed in | Change their own name | Done |
 | POST | /api/admin/me/password | Signed in | Change their own password; returns a new token, other sessions end | Done |
@@ -477,4 +509,3 @@ All limits are configurable without code changes.
 - Customer page to check ticket status by ticket number
 - Assign tickets to specific support staff
 - SLA tracking based on priority
-- Full audit history of every change
