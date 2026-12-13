@@ -16,6 +16,7 @@ import org.springframework.security.web.authentication.WebAuthenticationDetailsS
 import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
+import java.time.temporal.ChronoUnit;
 import java.util.Optional;
 
 /**
@@ -47,7 +48,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         String header = request.getHeader(HttpHeaders.AUTHORIZATION);
         if (header != null && header.regionMatches(true, 0, BEARER, 0, BEARER.length())) {
             String token = header.substring(BEARER.length()).trim();
-            Optional<UserDetails> user = jwtService.readEmail(token).flatMap(this::loadUser);
+            Optional<UserDetails> user = jwtService.read(token).flatMap(this::loadUser);
 
             if (user.isPresent()) {
                 var authentication = UsernamePasswordAuthenticationToken.authenticated(
@@ -64,12 +65,22 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         chain.doFilter(request, response);
     }
 
-    // A valid token stops working once its user is deleted or deactivated
-    private Optional<UserDetails> loadUser(String email) {
+    // A valid token stops working once its user is deleted or deactivated, or their password changes
+    private Optional<UserDetails> loadUser(JwtService.TokenClaims claims) {
         try {
-            return Optional.of(userDetailsService.loadUserByUsername(email)).filter(UserDetails::isEnabled);
+            return Optional.of(userDetailsService.loadUserByUsername(claims.email()))
+                    .filter(UserDetails::isEnabled)
+                    .filter(user -> !(user instanceof AdminPrincipal admin) || samePassword(claims, admin));
         } catch (UsernameNotFoundException e) {
             return Optional.empty();
         }
+    }
+
+    private static boolean samePassword(JwtService.TokenClaims claims, AdminPrincipal admin) {
+        if (claims.passwordVersion() != null) {
+            return claims.passwordVersion() == admin.passwordChangedAt().toEpochMilli();
+        }
+        // An older token without the claim: fine if it was issued after the last change (whole seconds)
+        return !claims.issuedAt().isBefore(admin.passwordChangedAt().truncatedTo(ChronoUnit.SECONDS));
     }
 }

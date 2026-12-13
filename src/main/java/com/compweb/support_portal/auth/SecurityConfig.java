@@ -6,7 +6,6 @@ import org.springframework.http.HttpMethod;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
-import org.springframework.security.core.userdetails.User;
 import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
@@ -33,7 +32,10 @@ public class SecurityConfig {
                         .requestMatchers("/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs/**").permitAll()
                         // Spring forwards here to render errors; without this a 404 would turn into a 401
                         .requestMatchers("/error").permitAll()
-                        .requestMatchers("/api/admin/**").hasRole(AdminRole.ADMIN.name())
+                        // Everyone signed in reaches their own account, even before replacing a temporary password
+                        .requestMatchers("/api/admin/me", "/api/admin/me/**").authenticated()
+                        .requestMatchers("/api/admin/users", "/api/admin/users/**").hasRole(AdminRole.ADMIN.name())
+                        .requestMatchers("/api/admin/**").hasAnyRole(AdminRole.ADMIN.name(), AdminRole.AGENT.name())
                         .anyRequest().authenticated())
                 .exceptionHandling(e -> e
                         .authenticationEntryPoint(errorHandler)
@@ -47,11 +49,7 @@ public class SecurityConfig {
     public UserDetailsService userDetailsService(AdminUserRepository users) {
         // Spring calls it a username; for us it's the email
         return email -> users.findByEmailIgnoreCase(email)
-                .map(user -> User.withUsername(user.getEmail())
-                        .password(user.getPasswordHash())
-                        .roles(user.getRole().name())
-                        .disabled(!user.isActive())
-                        .build())
+                .map(AdminPrincipal::of)
                 .orElseThrow(() -> new UsernameNotFoundException(email));
     }
 

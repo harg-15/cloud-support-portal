@@ -44,10 +44,21 @@ public class JwtService {
         return Jwts.builder()
                 .subject(user.getEmail())
                 .claim("role", user.getRole().name())
+                // Which password this token belongs to: changing or resetting it signs the token out
+                .claim(PASSWORD_VERSION, user.getPasswordChangedAt().toEpochMilli())
                 .issuedAt(Date.from(now))
                 .expiration(Date.from(now.plus(expiry)))
                 .signWith(key, Jwts.SIG.HS256)
                 .compact();
+    }
+
+    static final String PASSWORD_VERSION = "pwd";
+
+    /**
+     * What a valid token says: whose it is, when it was issued, and the password version it was
+     * issued under (null in tokens from before team management existed).
+     */
+    public record TokenClaims(String email, Instant issuedAt, Long passwordVersion) {
     }
 
     /**
@@ -55,6 +66,11 @@ public class JwtService {
      * Any other token (tampered, expired, unsigned, garbage) gives empty.
      */
     public Optional<String> readEmail(String token) {
+        return read(token).map(TokenClaims::email);
+    }
+
+    /** Like {@link #readEmail}, with the time the token was issued. */
+    public Optional<TokenClaims> read(String token) {
         try {
             Claims claims = Jwts.parser()
                     .verifyWith(key)
@@ -62,7 +78,9 @@ public class JwtService {
                     .build()
                     .parseSignedClaims(token)
                     .getPayload();
-            return Optional.ofNullable(claims.getSubject()).filter(StringUtils::hasText);
+            if (!StringUtils.hasText(claims.getSubject()) || claims.getIssuedAt() == null) return Optional.empty();
+            return Optional.of(new TokenClaims(claims.getSubject(), claims.getIssuedAt().toInstant(),
+                    claims.get(PASSWORD_VERSION, Long.class)));
         } catch (JwtException | IllegalArgumentException e) {
             return Optional.empty();
         }
