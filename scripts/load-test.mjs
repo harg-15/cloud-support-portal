@@ -1,8 +1,11 @@
 #!/usr/bin/env node
 // Load and stress tests for the running Docker stack, through the two nginx sites like real users.
 //
-//   docker compose --profile app up -d --build
+//   APP_RATE_LIMIT_ENABLED=false docker compose --profile app up -d --build
 //   ADMIN_EMAIL=... ADMIN_PASSWORD=... node scripts/load-test.mjs [scenario] [options]
+//
+// The rate limits would stop a load test after a few tickets (that's their job), so start the
+// stack with them off as above, and start it again normally afterwards.
 //
 // Scenarios:
 //   load    (default) customers submit tickets with a small screenshot while admins page,
@@ -291,5 +294,8 @@ UPDATE ticket_daily_counter c SET last_value = coalesce(
 WHERE counter_date >= current_date - 1;
 COMMIT;`)
 console.log(`Removed ${purged.split('\n').find((l) => /^\d+$/.test(l)) ?? 0} rows and ${files.length} files for good.`)
+if (Object.values(results).some((r) => r.statuses[429])) {
+  console.log('\nSome requests got 429: the rate limits are on. Start the stack with APP_RATE_LIMIT_ENABLED=false.')
+}
 console.log(failed ? 'FAILED: see the rows marked above.' : 'PASSED')
 process.exit(failed ? 1 : 0)
