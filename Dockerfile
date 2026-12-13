@@ -36,6 +36,11 @@ USER app
 ENV ATTACHMENTS_DIR=/app/uploads
 EXPOSE 8080
 
+# Docker marks the container unhealthy if the API stops answering or loses its database.
+# start-period covers Flyway migrations on first start.
+HEALTHCHECK --interval=15s --timeout=3s --start-period=60s --retries=3 \
+    CMD curl -fsS http://localhost:8080/actuator/health/readiness > /dev/null || exit 1
+
 # MaxRAMPercentage: let the JVM use up to 75% of the container's memory limit instead of
 # guessing from the host machine's memory
 ENTRYPOINT ["java", "-XX:MaxRAMPercentage=75", "-jar", "/app/app.jar"]

@@ -30,6 +30,8 @@ public class SecurityConfig {
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(HttpMethod.POST, "/api/tickets", "/api/tickets/status", "/api/auth/login").permitAll()
                         .requestMatchers("/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs/**").permitAll()
+                        // Docker and the proxy check these; they say only UP or DOWN
+                        .requestMatchers(HttpMethod.GET, "/actuator/health", "/actuator/health/**").permitAll()
                         // Spring forwards here to render errors; without this a 404 would turn into a 401
                         .requestMatchers("/error").permitAll()
                         // Everyone signed in reaches their own account, even before replacing a temporary password
