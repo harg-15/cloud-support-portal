@@ -102,6 +102,21 @@ export interface TicketComment {
   createdAt: string
 }
 
+export type TicketEventType = 'CREATED' | 'STATUS_CHANGED' | 'EDITED' | 'NOTE_ADDED' | 'REPLY_SENT' | 'DELETED'
+
+/** One line of a ticket's history */
+export interface TicketEvent {
+  id: number
+  type: TicketEventType
+  /** null when the customer did it */
+  actorName: string | null
+  /** For STATUS_CHANGED and EDITED: which field, before and after. Enum fields hold names like HIGH. */
+  field: string | null
+  oldValue: string | null
+  newValue: string | null
+  createdAt: string
+}
+
 export interface Page<T> {
   content: T[]
   page: { size: number; number: number; totalElements: number; totalPages: number }

@@ -4,6 +4,7 @@ import type {
   Page,
   Ticket,
   TicketComment,
+  TicketEvent,
   TicketEdit,
   TicketListItem,
   TicketStatus,
@@ -69,5 +70,11 @@ export async function listComments(ticketId: number) {
 // The server takes the author from the token
 export async function addComment(ticketId: number, comment: { type: CommentType; body: string }) {
   const { data } = await client.post<TicketComment>(`/admin/tickets/${ticketId}/comments`, comment)
+  return data
+}
+
+/** Everything that happened to a ticket, oldest first */
+export async function getHistory(ticketId: number) {
+  const { data } = await client.get<TicketEvent[]>(`/admin/tickets/${ticketId}/history`)
   return data
 }

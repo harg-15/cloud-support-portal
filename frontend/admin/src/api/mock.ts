@@ -1,5 +1,5 @@
 import { AxiosError, type AxiosResponse, type InternalAxiosRequestConfig } from 'axios'
-import type { CommentType, TicketStatus } from '../types.ts'
+import type { CommentType, TicketEvent, TicketEventType, TicketStatus } from '../types.ts'
 import { createSeedData, type MockData, type MockMember, type MockTicket } from './mock-data.ts'
 import { drawScreenshot } from './mock-images.ts'
 
@@ -33,6 +33,7 @@ function data() {
 
 export function resetMockData() {
   db = null
+  changes = []
 }
 
 class Problem {
@@ -263,7 +264,53 @@ function list(params: Record<string, string | number | undefined> = {}) {
   }
 }
 
-function changeStatus(id: string, body: Body) {
+// --- History ----------------------------------------------------------------
+
+type MockEvent = Omit<TicketEvent, 'id'> & { ticketId: number }
+
+// Changes made while the mock runs; the seed data's past is worked out in history()
+let changes: MockEvent[] = []
+
+function record(ticket: MockTicket, actor: string, type: TicketEventType, field?: string, from?: string, to?: string) {
+  changes.push({
+    ticketId: ticket.id,
+    type,
+    actorName: actor,
+    field: field ?? null,
+    oldValue: from ?? null,
+    newValue: to ?? null,
+    createdAt: new Date().toISOString(),
+  })
+}
+
+function history(id: string) {
+  const ticket = findTicket(id)
+  const past: MockEvent[] = [
+    { ticketId: ticket.id, type: 'CREATED', actorName: null, field: null, oldValue: null, newValue: null, createdAt: ticket.createdAt },
+    ...data()
+      .comments.filter((c) => c.ticketId === ticket.id)
+      .map((c): MockEvent => ({
+        ticketId: ticket.id,
+        type: c.type === 'INTERNAL_NOTE' ? 'NOTE_ADDED' : 'REPLY_SENT',
+        actorName: c.authorName,
+        field: null,
+        oldValue: null,
+        newValue: null,
+        createdAt: c.createdAt,
+      })),
+  ]
+  const made = changes.filter((c) => c.ticketId === ticket.id)
+  // Seed tickets that are past Open got there somehow
+  if (ticket.status !== 'OPEN' && !made.some((c) => c.type === 'STATUS_CHANGED')) {
+    past.push({ ticketId: ticket.id, type: 'STATUS_CHANGED', actorName: 'Ankit Rao', field: 'status', oldValue: 'OPEN', newValue: ticket.status, createdAt: ticket.updatedAt })
+  }
+  return [...past, ...made]
+    .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars
+    .map(({ ticketId, ...event }, index) => ({ id: index + 1, ...event }))
+}
+
+function changeStatus(id: string, body: Body, me: MockMember) {
   const ticket = findTicket(id)
   const next = body?.status as TicketStatus
   if (!STATUSES.includes(next)) {
@@ -272,6 +319,7 @@ function changeStatus(id: string, body: Body) {
   if (!TRANSITIONS[ticket.status].includes(next)) {
     throw new Problem(409, 'Conflict', `Cannot change status from ${ticket.status} to ${next}.`)
   }
+  record(ticket, me.name, 'STATUS_CHANGED', 'status', ticket.status, next)
   ticket.status = next
   ticket.updatedAt = new Date().toISOString()
   return toDetail(ticket)
@@ -280,7 +328,7 @@ function changeStatus(id: string, body: Body) {
 const EDITABLE = ['priority', 'complaintType', 'subject', 'contactNo', 'serverNameOrIp'] as const
 
 // Same rules as the backend's PUT /admin/tickets/{id}: only the editable fields change
-function updateTicket(id: string, body: Body = {}) {
+function updateTicket(id: string, body: Body, me: MockMember) {
   const ticket = findTicket(id)
   if (ticket.status === 'CLOSED') {
     throw new Problem(409, 'Ticket is closed', `Ticket ${ticket.ticketNo} is closed and can't be edited`)
@@ -296,6 +344,10 @@ function updateTicket(id: string, body: Body = {}) {
     const problem = badRequest('One or more fields are invalid.')
     problem.errors = errors
     throw problem
+  }
+  for (const field of EDITABLE) {
+    const next = String(body[field]).trim()
+    if (String(ticket[field]) !== next) record(ticket, me.name, 'EDITED', field, String(ticket[field]), next)
   }
   Object.assign(ticket, Object.fromEntries(EDITABLE.map((field) => [field, String(body[field]).trim()])))
   ticket.updatedAt = new Date().toISOString()
@@ -352,6 +404,7 @@ function addComment(id: string, body: Body, author: string) {
     createdAt: new Date().toISOString(),
   }
   store.comments.push(comment)
+  // Notes and replies come into the history from the comments themselves
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
   const { ticketId, ...response } = comment
   return new Created(response)
@@ -400,13 +453,16 @@ function route(method: string, path: string, config: InternalAxiosRequestConfig,
     return toDetail(findTicket(match[1]))
   }
   if (method === 'put' && (match = /^\/admin\/tickets\/(\d+)$/.exec(path))) {
-    return updateTicket(match[1], body)
+    return updateTicket(match[1], body, me)
   }
   if (method === 'delete' && (match = /^\/admin\/tickets\/(\d+)$/.exec(path))) {
     return deleteTicket(match[1])
   }
   if (method === 'patch' && (match = /^\/admin\/tickets\/(\d+)\/status$/.exec(path))) {
-    return changeStatus(match[1], body)
+    return changeStatus(match[1], body, me)
+  }
+  if (method === 'get' && (match = /^\/admin\/tickets\/(\d+)\/history$/.exec(path))) {
+    return history(match[1])
   }
   if (method === 'get' && (match = /^\/admin\/tickets\/(\d+)\/comments$/.exec(path))) {
     return comments(match[1])
