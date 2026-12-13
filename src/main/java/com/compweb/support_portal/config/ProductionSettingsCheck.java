@@ -45,7 +45,11 @@ public class ProductionSettingsCheck implements ApplicationListener<ApplicationE
             new Rule("MAIL_PASSWORD", "the SMTP password", SET),
             new Rule("APP_BACKOFFICE_EMAIL", "the support team's address for new tickets",
                     ProductionSettingsCheck::notExample),
-            new Rule("APP_MAIL_FROM", "the sender of every email", ProductionSettingsCheck::notExample));
+            new Rule("APP_MAIL_FROM", "the sender of every email", ProductionSettingsCheck::notExample),
+            new Rule("RABBITMQ_USER", "the RabbitMQ user (not guest)",
+                    value -> notExample(value) && !value.equals("guest")),
+            new Rule("RABBITMQ_PASSWORD", "a RabbitMQ password of at least 16 characters",
+                    value -> notExample(value) && value.length() >= 16));
 
     @Override
     public void onApplicationEvent(ApplicationEnvironmentPreparedEvent event) {
