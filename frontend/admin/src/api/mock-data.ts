@@ -1,4 +1,4 @@
-import type { CommentType, ComplaintType, Priority, TicketStatus } from '../types.ts'
+import type { CommentType, ComplaintType, Priority, Role, TicketStatus } from '../types.ts'
 import { pngSize, type Rgb } from './mock-images.ts'
 
 // All people and companies below are made up.
@@ -181,8 +181,20 @@ export interface MockComment {
   createdAt: string
 }
 
+export interface MockMember {
+  id: number
+  name: string
+  email: string
+  password: string
+  role: Role
+  active: boolean
+  mustChangePassword: boolean
+  lastLoginAt: string | null
+  createdAt: string
+}
+
 export interface MockData {
-  admin: { id: number; name: string; email: string; password: string }
+  team: MockMember[]
   tickets: MockTicket[]
   comments: MockComment[]
 }
@@ -283,13 +295,31 @@ export function createSeedData(now = Date.now(), count = 60): MockData {
   })
 
   return {
-    admin: { id: 1, name: 'Support Admin', email: 'admin@compwebsol.in', password: 'admin123' },
+    team: [
+      member(1, 'Support Admin', 'admin@compwebsol.in', 'admin123', 'ADMIN', now - 40 * DAY),
+      member(2, 'Ankit Rao', 'ankit.rao@compwebsol.in', 'agent-password', 'AGENT', now - 30 * DAY),
+      member(3, 'Farah Khan', 'farah.khan@compwebsol.in', 'agent-password', 'AGENT', now - 20 * DAY),
+    ],
     tickets,
     comments: createComments(tickets),
   }
 }
 
 const STAFF = ['Support Admin', 'Ankit Rao', 'Farah Khan']
+
+function member(id: number, name: string, email: string, password: string, role: Role, created: number): MockMember {
+  return {
+    id,
+    name,
+    email,
+    password,
+    role,
+    active: true,
+    mustChangePassword: false,
+    lastLoginAt: new Date(created + 5 * DAY).toISOString(),
+    createdAt: new Date(created).toISOString(),
+  }
+}
 
 const NOTES = [
   'Checked the host: CPU, memory and disk look normal from our side. Asked the network team to look at the route from their office.',
