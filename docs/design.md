@@ -80,7 +80,11 @@ public internet.
 - Receive a confirmation email with the ticket number; CC addresses receive it too
 - Receive replies from the support team by email
 
-### Admin (support team; login required; company network only)
+### Support team (login required; company network only)
+There are two roles. **Agents** work on tickets. **Admins** do everything an agent does
+and also manage the team.
+
+Everyone on the team can:
 - Log in and log out
 - View dashboard counts: total, open, in progress, resolved, closed
 - List tickets, 20 per page, newest first
@@ -92,6 +96,19 @@ public internet.
 - Add internal notes visible only to the support team
 - Reply to the customer (saved on the ticket and sent by email)
 - Delete a ticket (soft delete)
+- Change their own name and password (changing the password signs out their other sessions)
+
+Admins can also:
+- See everyone on the team, their role, and when they last logged in
+- Add a person as an agent or an admin. The API generates a 16-character temporary password,
+  shown once to the admin to pass on in person; the new person must choose their own at the
+  first login and can do nothing else until they have
+- Rename someone, change their role, or switch their login off and on again. People are never
+  deleted, so notes and replies keep their author
+- Reset someone's password: their sessions end at once and they get a new temporary password
+
+To stop the team locking itself out, nobody can switch off or change the role of their own
+account, and the last active admin can't be switched off or made an agent.
 
 ## 4. Data model
 
@@ -150,13 +167,17 @@ to it (409), but its notes and replies can still be read.
 | name | VARCHAR(100) | yes | |
 | email | VARCHAR(255) | yes | unique, used to log in; stored in lower case |
 | password_hash | VARCHAR(100) | yes | BCrypt hash |
-| role | VARCHAR(20) | yes | ADMIN |
-| active | BOOLEAN | yes | inactive users cannot log in |
+| role | VARCHAR(20) | yes | ADMIN or AGENT |
+| active | BOOLEAN | yes | inactive users cannot log in, and their tokens stop working |
+| must_change_password | BOOLEAN | yes | set for a new account and after a reset |
+| password_changed_at | TIMESTAMPTZ | yes | tokens issued for an older password stop working |
+| last_login_at | TIMESTAMPTZ | no | shown on the Team page |
 | created_at | TIMESTAMPTZ | yes | |
 
 The first admin is created at startup from `ADMIN_NAME`, `ADMIN_EMAIL` and
 `ADMIN_PASSWORD` if no user with that email exists. No password or hash is stored in code or in a
-migration. An existing user is never changed by a restart.
+migration. An existing user is never changed by a restart. Everyone else is added from the
+Team page.
 
 ### 4.5 Relationships
 - A ticket has 0–5 attachments. Each attachment belongs to one ticket.
@@ -320,6 +341,17 @@ with delivery status, which is part of the planned message queue.
 | GET | /api/admin/tickets/{id}/attachments/{attachmentId} | Admin | View or download a file | Done |
 | GET | /api/admin/tickets/{id}/comments | Admin | List notes and replies, oldest first, with the author's name | Done |
 | POST | /api/admin/tickets/{id}/comments | Admin | Add a note or reply (section 6.2); 409 if closed | Done |
+| GET | /api/admin/me | Signed in | The signed-in person's account | Done |
+| PUT | /api/admin/me | Signed in | Change their own name | Done |
+| POST | /api/admin/me/password | Signed in | Change their own password; returns a new token, other sessions end | Done |
+| GET | /api/admin/users | Admin role | Everyone on the team | Done |
+| POST | /api/admin/users | Admin role | Add a person; returns their temporary password once (201) | Done |
+| PUT | /api/admin/users/{id} | Admin role | Rename, change role, switch login on or off | Done |
+| POST | /api/admin/users/{id}/password-reset | Admin role | New temporary password; their sessions end | Done |
+
+"Admin" in the Access column means anyone on the support team (either role) who has chosen
+their own password; "Admin role" means admins only. With a temporary password, only the
+`/api/admin/me` endpoints answer; everything else is 403 until the password is changed.
 
 Interactive API documentation is available through Swagger UI. Use the
 Authorize button with a token from `/api/auth/login` to call admin endpoints.
@@ -334,11 +366,15 @@ POST /api/auth/login
   "accessToken": "eyJhbGciOi...",
   "tokenType": "Bearer",
   "expiresIn": 3600,
-  "admin": { "id": 1, "name": "Admin", "email": "admin@compwebsol.in" }
+  "admin": {
+    "id": 1, "name": "Admin", "email": "admin@compwebsol.in",
+    "role": "ADMIN", "mustChangePassword": false
+  }
 }
 ```
 `expiresIn` is in seconds. This is the shape the Admin App was built against
-(`frontend/admin/src/auth/session.js`); the server follows it.
+(`frontend/admin/src/auth/session.ts`); the server follows it. With
+`mustChangePassword: true` the Admin App opens the account page and nothing else.
 Admin requests then send `Authorization: Bearer <token>`. Errors, including
 401 and 403 from security, use the same Problem Details format as the rest of
 the API.
@@ -370,13 +406,22 @@ API, because the API can be called directly.
 - Every `/api/admin/**` request also requires a valid JWT (defense in depth).
 - Tokens are signed with HS256 using `JWT_SECRET` (at least 32 characters; the
   API refuses to start without it) and expire after `JWT_EXPIRY` (default 1 hour).
-  Each request checks the signature, the expiry, and that the admin in the token
-  still exists and is active, so deactivating an admin locks them out immediately.
+  Each request checks the signature, the expiry, that the person in the token
+  still exists and is active, and that the token was issued for their current
+  password. Switching someone off, resetting their password or changing your own
+  therefore ends those sessions at once.
 - The API is stateless: no server sessions or cookies, so CSRF protection is
   not needed and is turned off.
 - Public without a token: `POST /api/tickets`, `POST /api/auth/login`, Swagger UI.
   Everything else requires a login.
-- Admin passwords are stored only as BCrypt hashes.
+- Passwords are stored only as BCrypt hashes. A chosen password needs at least 10
+  characters (at most 72 bytes, BCrypt's limit), at least 4 different characters, and
+  can't contain the person's email. Temporary passwords are 16 random characters from
+  a 56-character alphabet without look-alikes (0/O, 1/l/I), from `SecureRandom`.
+- Wrong current passwords on the change-password form count towards the per-account
+  login limit (section 9.1), so an unlocked computer can't be used to guess.
+- Team changes (added, role changed, switched off or on, password reset) are logged
+  with who made them.
 - The public endpoint validates every field and file and limits upload size.
 - Uploaded files are renamed and never served from a public folder.
 - Secrets (database, SMTP, JWT, first admin password) come from environment

@@ -3,10 +3,34 @@ export type Priority = 'LOW' | 'MEDIUM' | 'HIGH'
 export type ComplaintType = 'COMPLAINT' | 'PURCHASE_ORDER' | 'REQUIREMENT'
 export type CommentType = 'INTERNAL_NOTE' | 'CUSTOMER_REPLY'
 
+/** ADMIN also manages the team; AGENT works on tickets only */
+export type Role = 'ADMIN' | 'AGENT'
+
 export interface Admin {
   id: number
   name: string
   email: string
+  role: Role
+  /** A temporary password from an admin: the person picks their own before anything else */
+  mustChangePassword: boolean
+}
+
+export interface TeamMember extends Admin {
+  active: boolean
+  lastLoginAt: string | null
+  createdAt: string
+}
+
+/** Shown once to the admin who created the account or reset the password */
+export interface TemporaryPassword {
+  member: TeamMember
+  temporaryPassword: string
+}
+
+export interface MemberEdit {
+  name: string
+  role: Role
+  active: boolean
 }
 
 export interface Session {

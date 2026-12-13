@@ -15,7 +15,7 @@ export function signIn() {
     'support-admin.session',
     JSON.stringify({
       token: `mock.${expiresAt}`,
-      admin: { id: 1, name: 'Support Admin', email: 'admin@compwebsol.in' },
+      admin: { id: 1, name: 'Support Admin', email: 'admin@compwebsol.in', role: 'ADMIN', mustChangePassword: false },
       expiresAt,
     }),
   )

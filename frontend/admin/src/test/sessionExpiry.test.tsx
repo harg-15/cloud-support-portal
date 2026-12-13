@@ -34,7 +34,7 @@ describe('expired session', () => {
       'support-admin.session',
       JSON.stringify({
         token: `mock.${Date.now() - 1000}`,
-        admin: { id: 1, name: 'Support Admin' },
+        admin: { id: 1, name: 'Support Admin', email: 'admin@compwebsol.in', role: 'ADMIN', mustChangePassword: false },
         expiresAt: Date.now() + 60_000,
       }),
     )

@@ -1,6 +1,6 @@
 import { AxiosError, type AxiosResponse, type InternalAxiosRequestConfig } from 'axios'
 import type { CommentType, TicketStatus } from '../types.ts'
-import { createSeedData, type MockData, type MockTicket } from './mock-data.ts'
+import { createSeedData, type MockData, type MockMember, type MockTicket } from './mock-data.ts'
 import { drawScreenshot } from './mock-images.ts'
 
 // In-memory stand-in for the admin API, plugged into Axios as an adapter so
@@ -87,24 +87,117 @@ function findTicket(id: string) {
   return ticket
 }
 
+// "mock.<expiry>.<member id>"; tokens without an id belong to member 1, the admin
 function readToken(config: InternalAxiosRequestConfig) {
   const value = config.headers?.get?.('Authorization') ?? config.headers?.Authorization
-  const match = /^Bearer mock\.(\d+)$/.exec(String(value ?? ''))
-  return match ? Number(match[1]) : null
+  const match = /^Bearer mock\.(\d+)(?:\.(\d+))?$/.exec(String(value ?? ''))
+  return match ? { expiresAt: Number(match[1]), memberId: Number(match[2] ?? 1) } : null
+}
+
+function session(member: MockMember) {
+  const expiresAt = Date.now() + SESSION_SECONDS * 1000
+  const { id, name, email, role, mustChangePassword } = member
+  return {
+    accessToken: `mock.${expiresAt}.${id}`,
+    tokenType: 'Bearer',
+    expiresIn: SESSION_SECONDS,
+    admin: { id, name, email, role, mustChangePassword },
+  }
 }
 
 function login(body: Body) {
-  const { admin } = data()
-  if (String(body.email ?? '').trim().toLowerCase() !== admin.email || body?.password !== admin.password) {
+  const email = String(body.email ?? '').trim().toLowerCase()
+  const member = data().team.find((m) => m.email === email)
+  if (!member || !member.active || body?.password !== member.password) {
     throw new Problem(401, 'Unauthorized', 'Invalid email or password')
   }
-  const expiresAt = Date.now() + SESSION_SECONDS * 1000
-  return {
-    accessToken: `mock.${expiresAt}`,
-    tokenType: 'Bearer',
-    expiresIn: SESSION_SECONDS,
-    admin: { id: admin.id, name: admin.name, email: admin.email },
+  member.lastLoginAt = new Date().toISOString()
+  return session(member)
+}
+
+// --- Team -------------------------------------------------------------------
+
+function toMember(member: MockMember) {
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  const { password, ...response } = member
+  return response
+}
+
+function findMember(id: string) {
+  const member = data().team.find((m) => String(m.id) === id)
+  if (!member) throw notFound(`Team member ${id} not found`)
+  return member
+}
+
+function temporaryPassword() {
+  const letters = 'abcdefghijkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789'
+  return Array.from({ length: 16 }, () => letters[Math.floor(Math.random() * letters.length)]).join('')
+}
+
+function listTeam() {
+  return [...data().team]
+    .sort((a, b) => Number(b.active) - Number(a.active) || a.name.localeCompare(b.name))
+    .map(toMember)
+}
+
+function addMember(body: Body) {
+  const name = String(body.name ?? '').trim()
+  const email = String(body.email ?? '').trim().toLowerCase()
+  const errors: Record<string, string> = {}
+  if (!name) errors.name = 'must not be blank'
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) errors.email = 'must be a well-formed email address'
+  if (Object.keys(errors).length) throw Object.assign(badRequest('Some fields are not valid.'), { errors })
+  const { team } = data()
+  if (team.some((m) => m.email === email)) {
+    throw new Problem(409, 'Email already in use', `Someone on the team already uses ${email}.`)
   }
+  const password = temporaryPassword()
+  const member: MockMember = {
+    id: Math.max(...team.map((m) => m.id)) + 1,
+    name,
+    email,
+    password,
+    role: body.role === 'ADMIN' ? 'ADMIN' : 'AGENT',
+    active: true,
+    mustChangePassword: true,
+    lastLoginAt: null,
+    createdAt: new Date().toISOString(),
+  }
+  team.push(member)
+  return new Created({ member: toMember(member), temporaryPassword: password })
+}
+
+function updateMember(id: string, body: Body, me: MockMember) {
+  const member = findMember(id)
+  const role = body.role === 'ADMIN' ? 'ADMIN' : 'AGENT'
+  const active = body.active !== false
+  if (member.id === me.id && !active) throw new Problem(409, "Can't deactivate yourself", "You can't deactivate your own account.")
+  if (member.id === me.id && role !== member.role) {
+    throw new Problem(409, "Can't change your own role", "You can't change your own role. Ask another admin.")
+  }
+  member.name = String(body.name ?? member.name).trim() || member.name
+  member.role = role
+  member.active = active
+  return toMember(member)
+}
+
+function resetMemberPassword(id: string, me: MockMember) {
+  const member = findMember(id)
+  if (member.id === me.id) throw new Problem(409, 'Use your account page', 'Change your own password on your account page.')
+  member.password = temporaryPassword()
+  member.mustChangePassword = true
+  return { member: toMember(member), temporaryPassword: member.password }
+}
+
+function changePassword(body: Body, me: MockMember) {
+  const current = String(body.currentPassword ?? '')
+  const next = String(body.newPassword ?? '')
+  if (current !== me.password) throw new Problem(400, 'Wrong password', "Your current password isn't right.")
+  if (next === current) throw new Problem(400, 'Same password', 'Choose a new password, not the one you have now.')
+  if (next.length < 10) throw new Problem(400, 'Weak password', 'Use at least 10 characters.')
+  me.password = next
+  me.mustChangePassword = false
+  return session(me)
 }
 
 function summary() {
@@ -229,7 +322,7 @@ function comments(id: string) {
 
 // Same rules as the backend: the body is checked first (400), then the ticket (404),
 // then its status (409). The author is whoever is logged in, never a field of the body.
-function addComment(id: string, body: Body = {}) {
+function addComment(id: string, body: Body, author: string) {
   const errors: Record<string, string> = {}
   if (!body.type) errors.type = 'must not be null'
   const text = String(body.body ?? '')
@@ -255,7 +348,7 @@ function addComment(id: string, body: Body = {}) {
     ticketId: ticket.id,
     type,
     body: text.trim(),
-    authorName: store.admin.name,
+    authorName: author,
     createdAt: new Date().toISOString(),
   }
   store.comments.push(comment)
@@ -275,14 +368,32 @@ function attachment(ticketId: string, attachmentId: string) {
 function route(method: string, path: string, config: InternalAxiosRequestConfig, body: Body): unknown {
   if (method === 'post' && path === '/auth/login') return login(body)
 
-  if (path.startsWith('/admin/')) {
-    const expiresAt = readToken(config)
-    if (!expiresAt || expiresAt < Date.now()) {
-      throw new Problem(401, 'Unauthorized', 'Your session has expired. Please log in again.')
-    }
+  if (!path.startsWith('/admin/')) throw notFound(`No mock handler for ${method.toUpperCase()} ${path}.`)
+  const token = readToken(config)
+  const me = token && data().team.find((m) => m.id === token.memberId)
+  if (!token || token.expiresAt < Date.now() || !me?.active) {
+    throw new Problem(401, 'Unauthorized', 'Your session has expired. Please log in again.')
   }
 
   let match: RegExpExecArray | null
+  if (method === 'post' && path === '/admin/me/password') return changePassword(body, me)
+  if (method === 'get' && path === '/admin/me') return toMember(me)
+  if (method === 'put' && path === '/admin/me') {
+    me.name = String(body.name ?? '').trim() || me.name
+    return toMember(me)
+  }
+  if (me.mustChangePassword) throw new Problem(403, 'Forbidden', 'Choose your own password first.')
+
+  if (path.startsWith('/admin/users')) {
+    if (me.role !== 'ADMIN') throw new Problem(403, 'Forbidden', 'Only admins can manage the team.')
+    if (method === 'get' && path === '/admin/users') return listTeam()
+    if (method === 'post' && path === '/admin/users') return addMember(body)
+    if (method === 'put' && (match = /^\/admin\/users\/(\d+)$/.exec(path))) return updateMember(match[1], body, me)
+    if (method === 'post' && (match = /^\/admin\/users\/(\d+)\/password-reset$/.exec(path))) {
+      return resetMemberPassword(match[1], me)
+    }
+  }
+
   if (method === 'get' && path === '/admin/dashboard/summary') return summary()
   if (method === 'get' && path === '/admin/tickets') return list(config.params)
   if (method === 'get' && (match = /^\/admin\/tickets\/(\d+)$/.exec(path))) {
@@ -301,7 +412,7 @@ function route(method: string, path: string, config: InternalAxiosRequestConfig,
     return comments(match[1])
   }
   if (method === 'post' && (match = /^\/admin\/tickets\/(\d+)\/comments$/.exec(path))) {
-    return addComment(match[1], body)
+    return addComment(match[1], body, me.name)
   }
   if (method === 'get' && (match = /^\/admin\/tickets\/(\d+)\/attachments\/(\d+)$/.exec(path))) {
     return attachment(match[1], match[2])

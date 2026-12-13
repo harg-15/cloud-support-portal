@@ -1,5 +1,5 @@
 import { useState, type MouseEvent } from 'react'
-import { NavLink, Outlet } from 'react-router-dom'
+import { Link as RouterLink, NavLink, Outlet } from 'react-router-dom'
 import Avatar from '@mui/material/Avatar'
 import Box from '@mui/material/Box'
 import ButtonBase from '@mui/material/ButtonBase'
@@ -12,11 +12,15 @@ import MenuItem from '@mui/material/MenuItem'
 import Typography from '@mui/material/Typography'
 import ConfirmationNumberOutlinedIcon from '@mui/icons-material/ConfirmationNumberOutlined'
 import DashboardOutlinedIcon from '@mui/icons-material/DashboardOutlined'
+import GroupOutlinedIcon from '@mui/icons-material/GroupOutlined'
 import LogoutIcon from '@mui/icons-material/Logout'
+import ManageAccountsOutlinedIcon from '@mui/icons-material/ManageAccountsOutlined'
 import MenuIcon from '@mui/icons-material/Menu'
 import UnfoldMoreIcon from '@mui/icons-material/UnfoldMore'
 import { usingMocks } from '../api/client.ts'
 import { useAuth } from '../auth/AuthContext.ts'
+import { ACCOUNT_PATH } from '../auth/RequireAuth.tsx'
+import { initials } from '../utils/initials.ts'
 import Logo from './Logo.tsx'
 import ThemeToggle from './ThemeToggle.tsx'
 
@@ -25,16 +29,8 @@ const SIDEBAR_WIDTH = 264
 const NAV_ITEMS = [
   { to: '/dashboard', label: 'Dashboard', icon: DashboardOutlinedIcon },
   { to: '/tickets', label: 'Support Requests', icon: ConfirmationNumberOutlinedIcon },
+  { to: '/team', label: 'Team', icon: GroupOutlinedIcon, adminOnly: true },
 ]
-
-function initials(name = '') {
-  return name
-    .split(' ')
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((part) => part[0].toUpperCase())
-    .join('')
-}
 
 function MockBadge() {
   if (!usingMocks) return null
@@ -59,10 +55,14 @@ function MockBadge() {
 }
 
 function Navigation({ onNavigate }: { onNavigate?: () => void }) {
+  const { admin } = useAuth()
+  // Someone with a temporary password can only reach their account page
+  if (admin?.mustChangePassword) return null
+  const items = NAV_ITEMS.filter((item) => !item.adminOnly || admin?.role === 'ADMIN')
   return (
     <Box component="nav" aria-label="Main" sx={{ px: 1.5 }}>
       <Box component="ul" sx={{ listStyle: 'none', m: 0, p: 0, display: 'grid', gap: 0.5 }}>
-        {NAV_ITEMS.map(({ to, label, icon: Icon }) => (
+        {items.map(({ to, label, icon: Icon }) => (
           <li key={to}>
             <ButtonBase
               component={NavLink}
@@ -95,7 +95,7 @@ function Navigation({ onNavigate }: { onNavigate?: () => void }) {
 }
 
 /** The signed-in admin, with Log out in a menu */
-function UserMenu({ compact = false }: { compact?: boolean }) {
+function UserMenu({ compact = false, onNavigate }: { compact?: boolean; onNavigate?: () => void }) {
   const { admin, logout } = useAuth()
   const [anchor, setAnchor] = useState<HTMLElement | null>(null)
   if (!admin) return null
@@ -162,6 +162,20 @@ function UserMenu({ compact = false }: { compact?: boolean }) {
         </Box>
         <Divider />
         <MenuItem
+          component={RouterLink}
+          to={ACCOUNT_PATH}
+          onClick={() => {
+            setAnchor(null)
+            onNavigate?.()
+          }}
+          sx={{ minHeight: 44 }}
+        >
+          <ListItemIcon>
+            <ManageAccountsOutlinedIcon fontSize="small" />
+          </ListItemIcon>
+          Your account
+        </MenuItem>
+        <MenuItem
           onClick={() => {
             setAnchor(null)
             logout()
@@ -207,7 +221,7 @@ function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
           <ThemeToggle />
         </Box>
         <Divider sx={{ borderColor: 'rgba(255, 255, 255, 0.12)' }} />
-        <UserMenu />
+        <UserMenu onNavigate={onNavigate} />
       </Box>
     </Box>
   )
