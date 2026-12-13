@@ -14,6 +14,7 @@ docker compose -f docker-compose.yml -f docker-compose.prod.yml --profile app up
 | Admin console | 127.0.0.1 only | its own domain, allowed only from `ADMIN_ALLOWED_IPS` |
 | API, database | published on 127.0.0.1 for debugging | not published at all |
 | Email | Mailpit | the SMTP server in `.env`, logged in and over STARTTLS |
+| RabbitMQ | management UI on 127.0.0.1:15672 | management UI on the server's localhost only, through an SSH tunnel |
 | Missing settings | defaults | the API refuses to start and lists them |
 | Logs | plain text | one JSON object per line (Elastic Common Schema) |
 | Swagger UI | on | off |
@@ -47,6 +48,8 @@ Not starting: the prod profile needs these settings (see docs/deployment.md):
 | `MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD` | CompWeb's SMTP server, usually port 587 |
 | `MAIL_SMTP_AUTH`, `MAIL_STARTTLS` | both `true` |
 | `APP_MAIL_FROM` | e.g. `CompWeb Support <no-reply@compwebsol.in>` |
+| `RABBITMQ_USER`, `RABBITMQ_PASSWORD` | a user other than `guest` and a password of at least 16 characters (`openssl rand -hex 24`). RabbitMQ creates the user on its first start; to change it later, change it in RabbitMQ too, or remove the `rabbitmq` volume (it only holds queued ids, see below) |
+| `APP_MAIL_RETRY_DELAYS` | optional; default `30s,2m,10m,1h,6h` |
 | `APP_BACKOFFICE_EMAIL` | the support team's address; every new ticket is sent here |
 | `CUSTOMER_DOMAIN`, `ADMIN_DOMAIN` | the two DNS names from step 1 |
 | `ADMIN_ALLOWED_IPS` | the office's public addresses or ranges, space separated, e.g. `203.0.113.10 198.51.100.0/24`. Anyone else gets a 403 page on the admin domain |
@@ -65,7 +68,8 @@ docker compose -f docker-compose.yml -f docker-compose.prod.yml --profile app up
 
 - the API answers `/actuator/health/readiness` (it can reach the database),
 - both nginx containers answer `/healthz`,
-- Postgres answers `pg_isready`.
+- Postgres answers `pg_isready`,
+- RabbitMQ answers on its port.
 
 Docker restarts a container that stops or keeps failing its health check. On the first start Caddy
 gets the certificates, which takes a few seconds; `docker logs support-portal-caddy` shows it.
@@ -88,7 +92,40 @@ reset) and failed logins are logged with who and from where.
 
 Caddy logs every request as JSON too (`logs -f caddy`).
 
-## 5. Backups
+## 5. Emails
+Every email is saved in the `email_outbox` table together with its ticket or reply, then sent
+through RabbitMQ ([design.md, section 6.4](design.md#64-email-notifications)). If the mail server
+is down, each email is tried again after 30 s, 2 min, 10 min, 1 h and 6 h. If RabbitMQ is down,
+the emails wait in the database. Nothing needs doing in either case: they go out once the
+server is back. The log shows each failed attempt at WARN and a final failure at ERROR.
+
+To see what's waiting or failed:
+
+```
+docker compose -f docker-compose.yml -f docker-compose.prod.yml exec postgres \
+  psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c \
+  "SELECT status, count(*) FROM email_outbox GROUP BY status"
+```
+
+To send the FAILED ones again, e.g. after fixing a wrong SMTP password:
+
+```
+... psql ... -c "UPDATE email_outbox SET status = 'PENDING', attempts = 0 WHERE status = 'FAILED'"
+```
+
+The relay picks them up within a second.
+
+The RabbitMQ management UI listens only on the server's own localhost. From your computer:
+
+```
+ssh -L 15672:localhost:15672 you@server
+```
+
+then open http://localhost:15672 and log in with `RABBITMQ_USER` and `RABBITMQ_PASSWORD`. Queues
+to look at: `email.send` (waiting to be sent), `email.retry.*` (waiting for a retry) and
+`email.failed` (given up).
+
+## 6. Backups
 
 The `backup` container writes, every `BACKUP_INTERVAL_HOURS`:
 
@@ -116,7 +153,7 @@ It asks for confirmation, stops the API, restores the database and the screensho
 backup, and starts the API again. Everything written after the backup is lost. Practise it
 once on a test machine, so the first time isn't an emergency.
 
-## 6. Updating
+## 7. Updating
 
 ```
 git pull
