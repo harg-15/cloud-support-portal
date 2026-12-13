@@ -39,6 +39,20 @@ const TICKET = {
   createdAt: '2026-12-10T09:15:00Z',
 }
 
+const STATUS = {
+  ticketNo: 'CW-20261210-0007',
+  subject: 'Application server very slow since this morning',
+  status: 'IN_PROGRESS',
+  createdAt: '2026-12-10T09:15:00Z',
+  lastUpdatedAt: '2026-12-10T11:42:00Z',
+  replies: [
+    {
+      body: 'Thanks, Rahul. A backup job was running during business hours and using most of the CPU. We have stopped it and moved it to 2 AM.\n\nPlease check whether the pages are back to normal.',
+      sentAt: '2026-12-10T11:42:00Z',
+    },
+  ],
+}
+
 // A small PNG made in the browser, so the form can show real thumbnails
 async function pngFile(page, name, hue) {
   const base64 = await page.evaluate((h) => {
@@ -110,6 +124,19 @@ const customerPages = [
       await page.getByTestId('ticket-number').waitFor()
     },
   },
+  {
+    name: 'customer-status',
+    go: async (page, base) => {
+      await page.route('**/api/tickets/status', (route) =>
+        route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(STATUS) }),
+      )
+      await page.goto(`${base}/status`)
+      await page.getByLabel(/ticket number/i).fill(STATUS.ticketNo)
+      await page.getByLabel(/email/i).fill('rahul@sahyadri-logistics.example.in')
+      await page.getByRole('button', { name: /check status/i }).click()
+      await page.getByText(/backup job/).waitFor()
+    },
+  },
 ]
 
 async function adminLogin(page, base) {
@@ -146,6 +173,22 @@ const adminPages = [
       await page.getByText(/matching/).waitFor()
       await page.locator('a[href^="/tickets/"]').first().click()
       await page.getByRole('heading', { name: /Notes & replies/ }).waitFor()
+    },
+  },
+  {
+    name: 'admin-team',
+    go: async (page, base) => {
+      await adminLogin(page, base)
+      await page.goto(`${base}/team`)
+      await page.getByRole('heading', { name: /People/ }).waitFor()
+    },
+  },
+  {
+    name: 'admin-account',
+    go: async (page, base) => {
+      await adminLogin(page, base)
+      await page.goto(`${base}/account`)
+      await page.getByRole('heading', { name: 'Your account' }).waitFor()
     },
   },
   { name: 'admin-not-found', go: async (page, base) => page.goto(`${base}/nowhere`) },
