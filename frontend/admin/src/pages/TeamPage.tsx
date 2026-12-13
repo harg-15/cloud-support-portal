@@ -151,10 +151,13 @@ export default function TeamPage() {
                     borderTop: 1,
                     borderColor: 'divider',
                     '&:first-of-type': { borderTop: 0 },
-                    opacity: member.active ? 1 : 0.72,
                   }}
                 >
-                  <Avatar aria-hidden sx={{ width: 40, height: 40, fontSize: '0.875rem', fontWeight: 600, bgcolor: 'primary.main' }}>
+                  <Avatar
+                    aria-hidden
+                    // Grey for someone switched off. Dimming the whole row made its labels too faint to read
+                    sx={{ width: 40, height: 40, fontSize: '0.875rem', fontWeight: 600, bgcolor: member.active ? 'primary.main' : 'grey.700', color: 'common.white' }}
+                  >
                     {initials(member.name)}
                   </Avatar>
                   <Box sx={{ minWidth: 0 }}>

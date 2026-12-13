@@ -80,6 +80,38 @@ jobs:
           export ADMIN_PASSWORD="$(grep '^ADMIN_PASSWORD=' .env | cut -d= -f2-)"
           scripts/smoke-test.sh
 
+      - name: Set up Node 22
+        uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: e2e/package-lock.json
+
+      - name: Install the browser tests
+        working-directory: e2e
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium webkit
+
+      - name: Browser tests (desktop, Android, iPhone)
+        working-directory: e2e
+        run: |
+          # The tests send far more tickets than a customer could, so the API runs
+          # without rate limits here; the limits have their own integration tests
+          APP_RATE_LIMIT_ENABLED=false docker compose --project-directory .. --profile app up -d --wait backend
+          set -a; . ../.env; set +a
+          npx playwright test
+
+      - name: Keep the browser test report
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: playwright-report
+          path: |
+            e2e/playwright-report
+            e2e/test-results
+          retention-days: 7
+
       - name: Check the production setup
         run: |
           docker compose -f docker-compose.yml -f docker-compose.prod.yml --profile app config --quiet
