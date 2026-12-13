@@ -20,6 +20,8 @@ public interface SupportTicketRepository extends JpaRepository<SupportTicket, Lo
     @EntityGraph(attributePaths = "attachments")
     Optional<SupportTicket> findByIdAndDeletedAtIsNull(Long id);
 
+    Optional<SupportTicket> findByTicketNoAndDeletedAtIsNull(String ticketNo);
+
     /**
      * Counts tickets per status in one query, instead of one count query per status.
      * A status with no tickets is simply missing from the result.
