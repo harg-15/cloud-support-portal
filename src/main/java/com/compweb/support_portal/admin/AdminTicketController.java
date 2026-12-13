@@ -1,5 +1,8 @@
 package com.compweb.support_portal.admin;
 
+import com.compweb.support_portal.auth.AdminPrincipal;
+import io.swagger.v3.oas.annotations.Parameter;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import com.compweb.support_portal.admin.dto.AttachmentFile;
 import com.compweb.support_portal.admin.dto.ChangeStatusRequest;
 import com.compweb.support_portal.admin.dto.DashboardSummaryResponse;
@@ -74,8 +77,9 @@ public class AdminTicketController {
 
     // PATCH, not PUT: only the status changes, not the whole ticket
     @PatchMapping("/tickets/{id}/status")
-    public TicketDetailResponse changeStatus(@PathVariable Long id, @Valid @RequestBody ChangeStatusRequest request) {
-        return service.changeStatus(id, request.status());
+    public TicketDetailResponse changeStatus(@PathVariable Long id, @Valid @RequestBody ChangeStatusRequest request,
+                                             @Parameter(hidden = true) @AuthenticationPrincipal AdminPrincipal by) {
+        return service.changeStatus(id, request.status(), by);
     }
 
     /**
@@ -83,15 +87,17 @@ public class AdminTicketController {
      * exactly those values. Status has its own endpoint because it has lifecycle rules.
      */
     @PutMapping("/tickets/{id}")
-    public TicketDetailResponse updateTicket(@PathVariable Long id, @Valid @RequestBody UpdateTicketRequest request) {
-        return service.updateTicket(id, request);
+    public TicketDetailResponse updateTicket(@PathVariable Long id, @Valid @RequestBody UpdateTicketRequest request,
+                                             @Parameter(hidden = true) @AuthenticationPrincipal AdminPrincipal by) {
+        return service.updateTicket(id, request, by);
     }
 
     /** Soft delete. 204 No Content: it worked, and there's nothing to send back. */
     @DeleteMapping("/tickets/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void deleteTicket(@PathVariable Long id) {
-        service.deleteTicket(id);
+    public void deleteTicket(@PathVariable Long id,
+                             @Parameter(hidden = true) @AuthenticationPrincipal AdminPrincipal by) {
+        service.deleteTicket(id, by);
     }
 
     /**
