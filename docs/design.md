@@ -453,8 +453,13 @@ API, because the API can be called directly.
 - The Customer App's nginx forwards only `POST /api/tickets` to the API and answers 404
   for every other `/api/` path, so the admin API and login are never reachable through
   the public website.
-- In Docker Compose the API and the Admin App are bound to `127.0.0.1`, and the API
-  container runs as a non-root user.
+- In development Docker Compose binds the API and the Admin App to `127.0.0.1`. In
+  production (`docker-compose.prod.yml`) only Caddy is published: it serves both apps over
+  HTTPS with Let's Encrypt certificates, redirects HTTP, sends HSTS, and lets only
+  `ADMIN_ALLOWED_IPS` reach the admin domain. The API and database aren't published at all.
+  The API container runs as a non-root user.
+- nginx believes `X-Forwarded-For` only from Caddy's fixed address (172.30.0.10), so rate limits
+  see the real client and a made-up header from anyone else is ignored.
 - Every `/api/admin/**` request also requires a valid JWT (defense in depth).
 - Tokens are signed with HS256 using `JWT_SECRET` (at least 32 characters; the
   API refuses to start without it) and expire after `JWT_EXPIRY` (default 1 hour).
@@ -510,6 +515,11 @@ thousands of emails from CompWeb's address) or guess admin passwords forever.
   `APP_RATE_LIMIT_ENABLED=false` turns them off, for load tests only.
 
 ## 10. Configuration
+Production is started with the `prod` profile, which refuses to start while a required
+setting is missing or still has its example value, writes JSON logs and turns Swagger off.
+[deployment.md](deployment.md) covers the server, settings, health checks, logs, backups and
+restores.
+
 | Setting | Development | Production |
 |---|---|---|
 | Support team email (`APP_BACKOFFICE_EMAIL`) | backoffice@example.com | cloud support address |
@@ -521,7 +531,10 @@ thousands of emails from CompWeb's address) or guess admin passwords forever.
 | JWT secret (`JWT_SECRET`) | `.env` file | server environment variable |
 | Login lifetime (`JWT_EXPIRY`) | 1h | 1h |
 | Rate limits on/off (`APP_RATE_LIMIT_ENABLED`) | on (off only for load tests) | on |
-| First admin (`ADMIN_NAME`, `ADMIN_EMAIL`, `ADMIN_PASSWORD`) | `.env` file | server environment variables |
+| First admin (`ADMIN_NAME`, `ADMIN_EMAIL`, `ADMIN_PASSWORD`) | `.env` file | `.env` on the server, password at least 12 characters |
+| Domains (`CUSTOMER_DOMAIN`, `ADMIN_DOMAIN`), `ADMIN_ALLOWED_IPS`, `ACME_EMAIL` | not used | `.env` on the server |
+| Backups (`BACKUP_INTERVAL_HOURS`, `BACKUP_KEEP_DAYS`) | none | 24 h, kept 14 days |
+| Status lookups per client | 20 per 10 minutes | 20 per 10 minutes |
 
 All limits are configurable without code changes.
 

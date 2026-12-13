@@ -1,0 +1,128 @@
+# Deploying to production
+
+The whole system runs with Docker Compose on one Linux server. Production adds
+`docker-compose.prod.yml` on top of the development file:
+
+```
+docker compose -f docker-compose.yml -f docker-compose.prod.yml --profile app up -d --build
+```
+
+| | Development | Production |
+|---|---|---|
+| Entry point | ports 8081 (customer) and 8082 (admin) on the machine | Caddy on 80 and 443, HTTPS only |
+| Certificates | none | Let's Encrypt, obtained and renewed by Caddy |
+| Admin console | 127.0.0.1 only | its own domain, allowed only from `ADMIN_ALLOWED_IPS` |
+| API, database | published on 127.0.0.1 for debugging | not published at all |
+| Email | Mailpit | the SMTP server in `.env`, logged in and over STARTTLS |
+| Missing settings | defaults | the API refuses to start and lists them |
+| Logs | plain text | one JSON object per line (Elastic Common Schema) |
+| Swagger UI | on | off |
+| Backups | none | database and screenshots every 24 h, kept 14 days |
+
+## 1. Server
+
+- Linux with Docker Engine and the Compose plugin (Compose 2.24 or newer).
+- Two DNS names pointing at the server, e.g. `support.compwebsol.in` (customers) and
+  `support-admin.compwebsol.in` (support team).
+- Ports 80 and 443 open to the internet. Caddy needs port 80 for the certificate check and to
+  send visitors on to HTTPS. Nothing else needs to be open; SSH as usual.
+
+## 2. Settings
+
+Copy `.env.example` to `.env` next to the compose files and fill in every value. The API checks
+them at startup with the `prod` profile and refuses to run while any is missing or still says
+`changeme` or `example.com`. The error names each one, e.g.
+
+```
+Not starting: the prod profile needs these settings (see docs/deployment.md):
+  JWT_SECRET: a random secret of at least 32 characters
+  MAIL_HOST: the SMTP server (not Mailpit)
+```
+
+| Setting | What to put |
+|---|---|
+| `POSTGRES_USER`, `POSTGRES_PASSWORD` | a database user and a long random password (`openssl rand -hex 24`) |
+| `JWT_SECRET` | `openssl rand -base64 48`; changing it signs everyone out |
+| `ADMIN_NAME`, `ADMIN_EMAIL`, `ADMIN_PASSWORD` | the first admin, at least 12 characters. Used only when no user with that email exists |
+| `MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD` | CompWeb's SMTP server, usually port 587 |
+| `MAIL_SMTP_AUTH`, `MAIL_STARTTLS` | both `true` |
+| `APP_MAIL_FROM` | e.g. `CompWeb Support <no-reply@compwebsol.in>` |
+| `APP_BACKOFFICE_EMAIL` | the support team's address; every new ticket is sent here |
+| `CUSTOMER_DOMAIN`, `ADMIN_DOMAIN` | the two DNS names from step 1 |
+| `ADMIN_ALLOWED_IPS` | the office's public addresses or ranges, space separated, e.g. `203.0.113.10 198.51.100.0/24`. Anyone else gets a 403 page on the admin domain |
+| `ACME_EMAIL` | Let's Encrypt writes here if a certificate is about to expire and renewal keeps failing |
+| `BACKUP_KEEP_DAYS`, `BACKUP_INTERVAL_HOURS` | optional, default 14 and 24 |
+
+Keep `.env` readable only by the account that runs Docker (`chmod 600 .env`).
+
+## 3. Start
+
+```
+docker compose -f docker-compose.yml -f docker-compose.prod.yml --profile app up -d --build --wait
+```
+
+`--wait` returns once every container reports healthy:
+
+- the API answers `/actuator/health/readiness` (it can reach the database),
+- both nginx containers answer `/healthz`,
+- Postgres answers `pg_isready`.
+
+Docker restarts a container that stops or keeps failing its health check. On the first start Caddy
+gets the certificates, which takes a few seconds; `docker logs support-portal-caddy` shows it.
+
+Then log in to the admin domain with `ADMIN_EMAIL` and `ADMIN_PASSWORD`, change that password on
+the account page, and add the rest of the team on the Team page.
+
+## 4. Logs
+
+```
+docker compose -f docker-compose.yml -f docker-compose.prod.yml logs -f backend
+```
+
+The API writes one JSON line per event. Each API request is one line such as
+`POST /api/tickets 201 84ms from 203.0.113.25`, at INFO, WARN for 4xx and ERROR for 5xx. Each line
+carries a `requestId`, which nginx creates and the API returns as the `X-Request-Id` header, so a
+customer's screenshot of an error can be matched to the log. Request bodies, query strings,
+passwords and tokens are never logged. Team changes (added, role changed, switched off, password
+reset) and failed logins are logged with who and from where.
+
+Caddy logs every request as JSON too (`logs -f caddy`).
+
+## 5. Backups
+
+The `backup` container writes, every `BACKUP_INTERVAL_HOURS`:
+
+- `backups/db-<stamp>.dump`: the whole database (`pg_dump`, custom format)
+- `backups/uploads-<stamp>.tar.gz`: every uploaded screenshot
+
+and deletes files older than `BACKUP_KEEP_DAYS`. A backup on the same disk doesn't survive the
+disk: copy `backups/` to another machine or to object storage every day, e.g. with `rsync` from
+another server or `rclone` from cron. The files are owned by root, because the container writes
+them.
+
+Take one now, e.g. before an upgrade:
+
+```
+docker compose -f docker-compose.yml -f docker-compose.prod.yml run --rm backup once
+```
+
+### Restore
+
+```
+scripts/restore.sh 20261213-020000
+```
+
+It asks for confirmation, stops the API, restores the database and the screenshots from that
+backup, and starts the API again. Everything written after the backup is lost. Practise it
+once on a test machine, so the first time isn't an emergency.
+
+## 6. Updating
+
+```
+git pull
+docker compose -f docker-compose.yml -f docker-compose.prod.yml run --rm backup once
+docker compose -f docker-compose.yml -f docker-compose.prod.yml --profile app up -d --build --wait
+```
+
+Database changes are Flyway migrations and run by themselves when the API starts. The API
+finishes the requests it is handling before it stops (graceful shutdown, up to 20 seconds).
