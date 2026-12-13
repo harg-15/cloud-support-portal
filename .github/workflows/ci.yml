@@ -80,6 +80,15 @@ jobs:
           export ADMIN_PASSWORD="$(grep '^ADMIN_PASSWORD=' .env | cut -d= -f2-)"
           scripts/smoke-test.sh
 
+      - name: Check the production setup
+        run: |
+          docker compose -f docker-compose.yml -f docker-compose.prod.yml --profile app config --quiet
+          # With example values the prod profile must refuse to start, and say why
+          if docker compose --profile app run --rm --no-deps -e SPRING_PROFILES_ACTIVE=prod backend > prod.log 2>&1; then
+            echo "The API started in prod with example settings"; exit 1
+          fi
+          grep -q "Not starting: the prod profile needs these settings" prod.log
+
       - name: Show container logs
         if: failure()
         run: docker compose --profile app logs --no-color
