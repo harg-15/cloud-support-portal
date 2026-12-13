@@ -3,6 +3,7 @@ import type { ApiProblem } from '../types.ts'
 const FALLBACK_DETAIL: Record<number, string> = {
   400: 'The request could not be processed. Please check your details and try again.',
   413: 'The attachments are too large. The combined limit is 10 MB.',
+  429: 'Too many attempts in a short time. Please wait a few minutes and try again.',
   500: 'Something went wrong on our side. Please try again in a few minutes.',
 }
 

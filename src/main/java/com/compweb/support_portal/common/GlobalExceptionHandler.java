@@ -1,6 +1,7 @@
 package com.compweb.support_portal.common;
 
 import com.compweb.support_portal.attachment.AttachmentException;
+import com.compweb.support_portal.ratelimit.TooManyRequestsException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.*;
@@ -66,7 +67,18 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         return body;
     }
 
-    // 4. Our own API errors (not found, invalid status change, bad request).
+    // 4. Rate limited: say how long to wait, as a header too, so clients and proxies can back off
+    @ExceptionHandler(TooManyRequestsException.class)
+    public ResponseEntity<ProblemDetail> handleTooManyRequests(TooManyRequestsException ex) {
+        ProblemDetail body = ProblemDetail.forStatusAndDetail(ex.getStatus(), ex.getMessage());
+        body.setTitle(ex.getTitle());
+        body.setProperty("retryAfterSeconds", ex.getRetryAfterSeconds());
+        return ResponseEntity.status(ex.getStatus())
+                .header(HttpHeaders.RETRY_AFTER, String.valueOf(ex.getRetryAfterSeconds()))
+                .body(body);
+    }
+
+    // 5. Our own API errors (not found, invalid status change, bad request).
     //    The exception already carries its status, title and message, so we just copy them.
     @ExceptionHandler(ApiException.class)
     public ProblemDetail handleApi(ApiException ex) {
@@ -75,7 +87,7 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         return body;
     }
 
-    // 5. Anything unexpected: log the full error, but never show internals to the client
+    // 6. Anything unexpected: log the full error, but never show internals to the client
     @ExceptionHandler(Exception.class)
     public ProblemDetail handleUnexpected(Exception ex) {
         log.error("Unexpected error", ex);

@@ -157,6 +157,29 @@ describe('SubmitRequestPage', () => {
     expect(within(alert).queryByRole('button', { name: 'Try again' })).not.toBeInTheDocument()
   })
 
+  it('asks the customer to wait when they have sent too many requests, keeping what they typed', async () => {
+    vi.mocked(createTicket).mockRejectedValue({
+      response: {
+        status: 429,
+        data: {
+          title: 'Too many requests',
+          detail: "You've sent several requests in a short time. Please wait about 8 minutes before sending another one.",
+        },
+      },
+    })
+    const user = userEvent.setup()
+    renderWithTheme(<SubmitRequestPage />)
+
+    await fillValidForm(user)
+    await user.click(submitButton())
+
+    const alert = await screen.findByRole('alert')
+    expect(alert).toHaveTextContent('Please wait a little before sending again')
+    expect(alert).toHaveTextContent('Please wait about 8 minutes before sending another one. Everything you entered is still here.')
+    expect(within(alert).queryByRole('button', { name: 'Try again' })).not.toBeInTheDocument()
+    expect(screen.getByRole('textbox', { name: /full name/i })).not.toHaveValue('')
+  })
+
   it('sends the request only once when Submit is pressed twice', async () => {
     let finish: (ticket: CreatedTicket) => void = () => {}
     vi.mocked(createTicket).mockReturnValue(new Promise((resolve) => (finish = resolve)))

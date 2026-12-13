@@ -253,9 +253,15 @@ export default function SubmitRequestPage() {
       } else {
         // Network trouble and server errors are worth another try; nothing typed is lost
         const retry = problem.status === 0 || problem.status >= 500
+        const tooMany = problem.status === 429
         showFormError({
-          title: problem.status === 0 ? "We couldn't reach the server" : "We couldn't submit your request",
-          detail: retry ? `${problem.detail} Everything you entered is still here.` : problem.detail,
+          title: problem.status === 0
+            ? "We couldn't reach the server"
+            : tooMany
+              ? 'Please wait a little before sending again'
+              : "We couldn't submit your request",
+          // The server's message says how long to wait; a retry button would only fail again before then
+          detail: retry || tooMany ? `${problem.detail} Everything you entered is still here.` : problem.detail,
           retry,
         })
       }

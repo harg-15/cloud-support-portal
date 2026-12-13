@@ -50,6 +50,8 @@ services:
       MAIL_HOST: mailpit
       MAIL_PORT: "1025"
       ATTACHMENTS_DIR: /app/uploads
+      # On unless you start the stack with APP_RATE_LIMIT_ENABLED=false, e.g. for scripts/load-test.mjs
+      APP_RATE_LIMIT_ENABLED: ${APP_RATE_LIMIT_ENABLED:-true}
     ports:
       - "127.0.0.1:8080:8080"   # Swagger and Postman from this machine only
     volumes:

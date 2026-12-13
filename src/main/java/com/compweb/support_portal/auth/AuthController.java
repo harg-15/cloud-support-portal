@@ -2,6 +2,7 @@ package com.compweb.support_portal.auth;
 
 import com.compweb.support_portal.auth.dto.LoginRequest;
 import com.compweb.support_portal.auth.dto.LoginResponse;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -19,7 +20,7 @@ public class AuthController {
     }
 
     @PostMapping("/login")
-    public LoginResponse login(@Valid @RequestBody LoginRequest request) {
-        return authService.login(request.email(), request.password());
+    public LoginResponse login(@Valid @RequestBody LoginRequest request, HttpServletRequest http) {
+        return authService.login(request.email(), request.password(), http.getRemoteAddr());
     }
 }

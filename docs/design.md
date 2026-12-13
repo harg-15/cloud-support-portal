@@ -258,6 +258,8 @@ customer should not wait for it, and a mail failure must never lose a ticket.
 | Wrong email, wrong password or inactive account | 401 "Invalid email or password" (one message for all, so it never reveals which emails exist) |
 | No token, invalid token or token expired | 401, with a `WWW-Authenticate: Bearer` header |
 | Logged in but not allowed | 403 |
+| Too many new tickets from one address, or from everyone together | 429 with `Retry-After`, "Please wait about 8 minutes before sending another one" (section 9.1) |
+| Too many failed logins | 429 with `Retry-After`, "Too many failed logins. Try again in about 5 minutes." (section 9.1) |
 | Database unavailable | 500 "Please try again later"; error logged |
 | File storage fails | whole request rolled back; no ticket without its files |
 | Mail server unavailable | ticket or reply still saved; failure logged with the ticket number, not retried (section 6.4) |
@@ -380,6 +382,35 @@ API, because the API can be called directly.
 - Secrets (database, SMTP, JWT, first admin password) come from environment
   variables and are never committed to Git.
 
+### 9.1 Rate limits
+The two endpoints anyone can call are rate limited, so a bot can't flood the form (and send
+thousands of emails from CompWeb's address) or guess admin passwords forever.
+
+| What | Default | Why |
+|---|---|---|
+| New tickets from one client IP | 5 per 10 minutes and 20 per day | a real customer rarely sends more than one or two |
+| New tickets from everyone together | 300 per hour | a bot spread over many IPs still can't send thousands of emails |
+| Failed logins from one client IP | 10 per 15 minutes | stops password guessing from one machine |
+| Failed logins for one admin email, from anywhere | 50 per hour | slows guessing from many IPs; loose on purpose, or anyone who knows an admin's email could lock them out |
+
+- Limits refill steadily (token buckets): 5 per 10 minutes gives one request back every
+  2 minutes, so nobody waits longer than needed. Every ticket attempt counts, valid or
+  not; for logins only failures count, so a correct password is never slowed down. Once a
+  login limit is reached, every attempt is refused until the wait is over, the right
+  password included.
+- A refused request gets `429 Too Many Requests` with a `Retry-After` header and a message
+  saying how long to wait. Both apps show that message, and the Customer App keeps
+  everything the customer typed.
+- The ticket check runs before the upload is read, so a flood costs the server almost nothing.
+- The client IP comes from nginx's `X-Forwarded-For` header. nginx replaces whatever the
+  client sent there, and Tomcat accepts the header only from a private address (nginx in
+  Docker), so it can't be faked from outside. Anyone who can reach the API port directly
+  could fake it, which is why that port is bound to `127.0.0.1`.
+- The counters are kept in memory, which suits one API instance. Several instances would
+  need a shared store (Bucket4j supports Redis and JDBC); a restart clears them.
+- The limits are settings (`app.rate-limit.*` in `application.properties`).
+  `APP_RATE_LIMIT_ENABLED=false` turns them off, for load tests only.
+
 ## 10. Configuration
 | Setting | Development | Production |
 |---|---|---|
@@ -391,6 +422,7 @@ API, because the API can be called directly.
 | Database credentials | `.env` file | server environment variables |
 | JWT secret (`JWT_SECRET`) | `.env` file | server environment variable |
 | Login lifetime (`JWT_EXPIRY`) | 1h | 1h |
+| Rate limits on/off (`APP_RATE_LIMIT_ENABLED`) | on (off only for load tests) | on |
 | First admin (`ADMIN_NAME`, `ADMIN_EMAIL`, `ADMIN_PASSWORD`) | `.env` file | server environment variables |
 
 All limits are configurable without code changes.
