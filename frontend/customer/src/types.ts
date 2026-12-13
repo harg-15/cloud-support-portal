@@ -51,3 +51,15 @@ export interface Option<T extends string> {
   value: T
   label: string
 }
+
+export type TicketStatus = 'OPEN' | 'IN_PROGRESS' | 'RESOLVED' | 'CLOSED'
+
+/** What a customer sees about their own request: never internal notes */
+export interface TicketStatusView {
+  ticketNo: string
+  subject: string
+  status: TicketStatus
+  createdAt: string
+  lastUpdatedAt: string
+  replies: { body: string; sentAt: string }[]
+}
