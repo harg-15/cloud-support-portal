@@ -1,5 +1,6 @@
 package com.compweb.support_portal;
 
+import com.compweb.support_portal.config.ProductionSettingsCheck;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.boot.context.properties.ConfigurationPropertiesScan;
@@ -9,8 +10,9 @@ import org.springframework.boot.context.properties.ConfigurationPropertiesScan;
 public class SupportPortalApplication {
 
 	public static void main(String[] args) {
-		SpringApplication.run(SupportPortalApplication.class, args);
-		System.out.println("Application Started");
+		SpringApplication application = new SpringApplication(SupportPortalApplication.class);
+		application.addListeners(new ProductionSettingsCheck());
+		application.run(args);
 	}
 
 }
