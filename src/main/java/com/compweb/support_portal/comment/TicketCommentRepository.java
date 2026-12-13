@@ -10,4 +10,7 @@ public interface TicketCommentRepository extends JpaRepository<TicketComment, Lo
     /** Oldest first. The authors come in the same query, so naming them doesn't cost a query per comment. */
     @EntityGraph(attributePaths = "author")
     List<TicketComment> findByTicketIdOrderByCreatedAtAscIdAsc(Long ticketId);
+
+    /** Only one kind, oldest first: the status page shows replies and never internal notes. */
+    List<TicketComment> findByTicketIdAndTypeOrderByCreatedAtAscIdAsc(Long ticketId, CommentType type);
 }

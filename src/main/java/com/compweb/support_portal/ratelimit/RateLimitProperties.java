@@ -20,12 +20,14 @@ public record RateLimitProperties(
         List<Limit> ticketsPerClient,
         List<Limit> ticketsSiteWide,
         List<Limit> loginFailuresPerClient,
-        List<Limit> loginFailuresPerAccount) {
+        List<Limit> loginFailuresPerAccount,
+        List<Limit> statusLookupsPerClient) {
 
     public RateLimitProperties {
         ticketsPerClient = List.copyOf(ticketsPerClient);
         ticketsSiteWide = List.copyOf(ticketsSiteWide);
         loginFailuresPerClient = List.copyOf(loginFailuresPerClient);
         loginFailuresPerAccount = List.copyOf(loginFailuresPerAccount);
+        statusLookupsPerClient = List.copyOf(statusLookupsPerClient);
     }
 }

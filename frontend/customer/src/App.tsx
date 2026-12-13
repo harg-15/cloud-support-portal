@@ -1,9 +1,12 @@
 import Box from '@mui/material/Box'
 import SiteFooter from './components/SiteFooter.tsx'
 import SiteHeader from './components/SiteHeader.tsx'
+import CheckStatusPage from './pages/CheckStatusPage.tsx'
 import SubmitRequestPage from './pages/SubmitRequestPage.tsx'
 
 export default function App() {
+  // Two pages, so plain paths are enough; nginx serves index.html for both
+  const checking = window.location.pathname.replace(/\/+$/, '') === '/status'
   return (
     <Box sx={{ minHeight: '100vh', display: 'flex', flexDirection: 'column', bgcolor: 'background.default' }}>
       <Box
@@ -23,11 +26,11 @@ export default function App() {
           '&:focus': { top: 12 },
         }}
       >
-        Skip to the form
+        {checking ? 'Skip to the content' : 'Skip to the form'}
       </Box>
-      <SiteHeader />
+      <SiteHeader checking={checking} />
       <Box component="main" id="main" tabIndex={-1} sx={{ flex: 1, outline: 'none' }}>
-        <SubmitRequestPage />
+        {checking ? <CheckStatusPage /> : <SubmitRequestPage />}
       </Box>
       <SiteFooter />
     </Box>

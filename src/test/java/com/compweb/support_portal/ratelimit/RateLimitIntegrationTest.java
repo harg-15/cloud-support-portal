@@ -24,6 +24,7 @@ import org.springframework.test.web.servlet.ResultActions;
         "app.rate-limit.tickets-site-wide=4/1h",
         "app.rate-limit.login-failures-per-client=3/15m",
         "app.rate-limit.login-failures-per-account=5/1h",
+        "app.rate-limit.status-lookups-per-client=3/10m",
         "app.attachments.storage-dir=target/test-uploads",
 })
 @AutoConfigureMockMvc
@@ -121,5 +122,29 @@ class RateLimitIntegrationTest {
         login("someone@example.com", "guess-6", "192.0.2.6")
                 .andExpect(status().isTooManyRequests())
                 .andExpect(jsonPath("$.detail", containsString("Too many failed logins")));
+    }
+
+    @Test
+    void statusLookupsAreLimitedPerAddressFoundOrNot() throws Exception {
+        for (int i = 1; i <= 3; i++) {
+            lookUp("CW-20000101-000" + i, "198.51.100.30").andExpect(status().isNotFound());
+        }
+        lookUp("CW-20000101-0004", "198.51.100.30")
+                .andExpect(status().isTooManyRequests())
+                .andExpect(header().exists("Retry-After"))
+                .andExpect(jsonPath("$.detail", containsString("You've checked several times in a short time")));
+
+        // Someone else isn't affected
+        lookUp("CW-20000101-0005", "198.51.100.31").andExpect(status().isNotFound());
+    }
+
+    private ResultActions lookUp(String ticketNo, String client) throws Exception {
+        return mockMvc.perform(post("/api/tickets/status")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"ticketNo\": \"%s\", \"email\": \"rahul@customer.com\"}".formatted(ticketNo))
+                .with(request -> {
+                    request.setRemoteAddr(client);
+                    return request;
+                }));
     }
 }

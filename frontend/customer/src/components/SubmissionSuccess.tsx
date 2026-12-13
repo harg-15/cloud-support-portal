@@ -73,7 +73,7 @@ const NEXT_STEPS = [
   },
   {
     title: 'You hear back by email',
-    text: 'Replies come to your email address. Answer them directly if we ask for more details.',
+    text: 'Replies come to your email address, and you can check the status on this site any time.',
   },
 ]
 
@@ -302,9 +302,12 @@ export default function SubmissionSuccess({ summary, onReset }: Props) {
         </Box>
       </Paper>
 
-      <Box sx={{ mt: 4, textAlign: 'center' }}>
+      <Box sx={{ mt: 4, display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: 1.5 }}>
         <Button variant="contained" size="large" onClick={onReset}>
           Submit another request
+        </Button>
+        <Button variant="outlined" size="large" href={`/status?ticket=${encodeURIComponent(summary.ticketNo)}`}>
+          Check its status
         </Button>
       </Box>
     </Box>
