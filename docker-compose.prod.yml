@@ -8,6 +8,7 @@
 #     writes JSON logs and doesn't serve Swagger
 #   - real SMTP from .env instead of Mailpit
 #   - a backup service dumps the database and the screenshots every day into ./backups
+#   - Prometheus and Grafana always run; Grafana is on the server's localhost (SSH tunnel)
 
 services:
   postgres:
@@ -22,6 +23,16 @@ services:
   # Development only
   mailpit:
     profiles: ["dev"]
+
+  prometheus:
+    profiles: ["app"]
+    ports: !reset []
+
+  # Dashboards and alerts on the server's own localhost only: reach it with an SSH tunnel
+  grafana:
+    profiles: ["app"]
+    environment:
+      GF_SMTP_HOST: ${MAIL_HOST:-}:${MAIL_PORT:-}
 
   backend:
     ports: !reset []

@@ -50,6 +50,8 @@ public class ProductionSettingsCheck implements ApplicationListener<ApplicationE
             new Rule("RABBITMQ_USER", "the RabbitMQ user (not guest)",
                     value -> notExample(value) && !value.equals("guest")),
             new Rule("RABBITMQ_PASSWORD", "a RabbitMQ password of at least 16 characters",
+                    value -> notExample(value) && value.length() >= 16),
+            new Rule("GRAFANA_ADMIN_PASSWORD", "a Grafana admin password of at least 16 characters",
                     value -> notExample(value) && value.length() >= 16));
 
     @Override

@@ -1,0 +1,10 @@
+apiVersion: 1
+
+providers:
+  - name: support-portal
+    folder: Support Portal
+    type: file
+    # Changes made in the Grafana UI are not saved; edit the JSON file in the repository instead
+    allowUiUpdates: false
+    options:
+      path: /var/lib/grafana/dashboards

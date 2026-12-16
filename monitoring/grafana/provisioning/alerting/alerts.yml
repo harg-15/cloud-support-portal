@@ -1,0 +1,153 @@
+# Alerts go by email to ALERT_EMAIL (the support team's address unless set), through the same
+# SMTP server as the portal's own emails. Each rule says what is wrong and what to do.
+apiVersion: 1
+
+contactPoints:
+  - orgId: 1
+    name: support-team
+    receivers:
+      - uid: support-team-email
+        type: email
+        settings:
+          addresses: ${ALERT_EMAIL}
+          singleEmail: true
+
+policies:
+  - orgId: 1
+    receiver: support-team
+    group_by: ["alertname"]
+    group_wait: 30s
+    group_interval: 5m
+    repeat_interval: 4h
+
+groups:
+  - orgId: 1
+    name: support-portal
+    folder: Support Portal
+    interval: 1m
+    rules:
+      - uid: api-down
+        title: API is down
+        condition: C
+        for: 2m
+        noDataState: Alerting
+        execErrState: Error
+        labels:
+          severity: critical
+        annotations:
+          summary: Prometheus has not reached the API for 2 minutes. Customers can't send requests.
+          description: Check `docker compose ps` and the API logs (docs/deployment.md, section 4).
+        data:
+          - refId: A
+            datasourceUid: prometheus
+            relativeTimeRange: { from: 300, to: 0 }
+            model: { refId: A, expr: 'min(up{job="api"})', instant: true, range: false }
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions: [{ evaluator: { type: lt, params: [1] } }]
+
+      - uid: rabbitmq-down
+        title: RabbitMQ is down
+        condition: C
+        for: 2m
+        noDataState: Alerting
+        execErrState: Error
+        labels:
+          severity: critical
+        annotations:
+          summary: Prometheus has not reached RabbitMQ for 2 minutes. Emails wait in the database until it's back.
+          description: Check `docker compose ps` and the rabbitmq container's logs.
+        data:
+          - refId: A
+            datasourceUid: prometheus
+            relativeTimeRange: { from: 300, to: 0 }
+            model: { refId: A, expr: 'min(up{job="rabbitmq"})', instant: true, range: false }
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions: [{ evaluator: { type: lt, params: [1] } }]
+
+      - uid: emails-failed
+        title: Emails were given up
+        condition: C
+        for: 0s
+        noDataState: OK
+        execErrState: Error
+        labels:
+          severity: warning
+        annotations:
+          summary: Some emails failed every retry and were not sent ({{ $values.A }} in the outbox).
+          description: Fix the mail server or its password, then send them again (docs/deployment.md, section 5).
+        data:
+          - refId: A
+            datasourceUid: prometheus
+            relativeTimeRange: { from: 300, to: 0 }
+            model: { refId: A, expr: 'sum(portal_emails_outbox{status="FAILED"})', instant: true, range: false }
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions: [{ evaluator: { type: gt, params: [0] } }]
+
+      - uid: emails-retrying
+        title: Mail server keeps failing
+        condition: C
+        for: 15m
+        noDataState: OK
+        execErrState: Error
+        labels:
+          severity: warning
+        annotations:
+          summary: Emails have been waiting for a retry for 15 minutes, so the mail server is refusing them.
+          description: Look for "Could not send" in the API logs; it gives the reason, e.g. a wrong password.
+        data:
+          - refId: A
+            datasourceUid: prometheus
+            relativeTimeRange: { from: 300, to: 0 }
+            model: { refId: A, expr: 'sum(rabbitmq_detailed_queue_messages{queue=~"email\\.retry\\..+"})', instant: true, range: false }
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions: [{ evaluator: { type: gt, params: [0] } }]
+
+      - uid: server-errors
+        title: Many server errors
+        condition: C
+        for: 5m
+        noDataState: OK
+        execErrState: Error
+        labels:
+          severity: warning
+        annotations:
+          summary: More than 5% of requests to the API have failed with a server error for 5 minutes.
+          description: Look for ERROR lines in the API logs; each one has a request id.
+        data:
+          - refId: A
+            datasourceUid: prometheus
+            relativeTimeRange: { from: 600, to: 0 }
+            model:
+              refId: A
+              instant: true
+              range: false
+              expr: >-
+                (sum(rate(http_server_requests_seconds_count{job="api",status=~"5.."}[5m])) or vector(0))
+                / clamp_min(sum(rate(http_server_requests_seconds_count{job="api"}[5m])), 0.001)
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions: [{ evaluator: { type: gt, params: [0.05] } }]

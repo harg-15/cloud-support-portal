@@ -24,7 +24,8 @@ class ProductionSettingsCheckTest {
                 .withProperty("APP_BACKOFFICE_EMAIL", "cloudsupport@compwebsol.in")
                 .withProperty("APP_MAIL_FROM", "CompWeb Support <no-reply@compwebsol.in>")
                 .withProperty("RABBITMQ_USER", "portal")
-                .withProperty("RABBITMQ_PASSWORD", "a-long-rabbitmq-secret");
+                .withProperty("RABBITMQ_PASSWORD", "a-long-rabbitmq-secret")
+                .withProperty("GRAFANA_ADMIN_PASSWORD", "a-long-grafana-secret");
         environment.setActiveProfiles("prod");
         return environment;
     }
