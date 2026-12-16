@@ -1,12 +1,12 @@
-# Cloud Support Request Portal — Design Document
+# Cloud Support Request Portal: Design Document
 
 | | |
 |---|---|
 | **Author** | Harshit Goyal |
 | **Reviewer** | Sulabh |
-| **Version** | 1.0 |
+| **Version** | 2.0 |
 | **Date** | 2 December 2026 |
-| **Status** | Built in release 1.0.0 (13 December 2026) |
+| **Status** | Built in release 1.0.0 (13 December 2026); Gmail, monitoring and the support assistant added in 2.0.0 (16 December 2026) |
 
 ## 1. Overview
 CompWeb's customers need a simple way to report problems with their cloud
@@ -92,6 +92,8 @@ public internet.
 - Receive replies from the support team by email
 - Check a request on the website with its ticket number and their email address: its status,
   when it was sent and last updated, and every reply sent to them (section 6.6)
+- Ask the AI support assistant for help fixing a problem; it prepares a request when it can't
+  (section 6.7)
 
 ### Support team (login required; company network only)
 There are two roles. **Agents** work on tickets. **Admins** do everything an agent does
@@ -431,12 +433,39 @@ ticket number and the email address the request came from.
 - Number and email are trimmed and the number upper-cased, so a pasted "cw-20261213-0001 "
   works.
 
+### 6.7 Support assistant
+A chat on the Customer App, built with Spring AI so the provider is a setting: Ollama on our
+own machine in development, OpenAI or Gemini in production. [assistant.md](assistant.md) is the
+full guide.
+
+- It tries to fix the problem first, from CompWeb's help guides
+  (`src/main/resources/chat/articles/`) and standard safe fixes, three steps at a time. When
+  that fails, or straight away for urgent problems, purchases and requests for a person, the
+  model calls its one tool, which prepares a draft request. The customer opens it in the form,
+  adds their details and sends it; the assistant never creates a ticket.
+- The AI has no access to the database. Questions about an existing request are recognised by
+  the server, which shows the status form from section 6.6 inside the chat; that lookup goes
+  from the browser to `/api/tickets/status` like the status page.
+- Before anything is sent to the provider, emails, phone numbers, card numbers, PAN and
+  passwords or OTPs are replaced with placeholders, in every message of the chat.
+- Messages that try to change its rules ("ignore your instructions", "system prompt", "you are
+  now...") get a fixed answer from the server without reaching the AI. The browser sends the
+  whole conversation each time, so every message is checked, not just the last.
+- The draft tool is refused on the first message about an everyday problem, so a small model
+  can't skip the troubleshooting.
+- The reply is streamed as server-sent events: `notice` (what was hidden), `text`, `action`
+  (the status form or the draft), then `done` or `error`. Replies are shown as text with lists
+  and bold, never as HTML.
+- Nothing is stored. The log has only the outcome, the time taken and the length.
+
 ## 7. API
 
 | Method | Path | Access | Purpose | Status |
 |---|---|---|---|---|
 | POST | /api/tickets | Public | Submit a ticket with attachments | Done |
 | POST | /api/tickets/status | Public | Check a request by ticket number and email (section 6.6) | Done |
+| GET | /api/chat | Public | Whether the support assistant is on | Done |
+| POST | /api/chat | Public | Send the conversation; the reply streams back as server-sent events (section 6.7) | Done |
 | POST | /api/auth/login | Public (internal network) | Admin login; returns a JWT | Done |
 | GET | /api/admin/dashboard/summary | Admin | Ticket counts by status | Done |
 | GET | /api/admin/tickets | Admin | List with page, size, search, status, priority | Done |
@@ -549,6 +578,8 @@ thousands of emails from CompWeb's address) or guess admin passwords forever.
 | New tickets from everyone together | 300 per hour | a bot spread over many IPs still can't send thousands of emails |
 | Failed logins from one client IP | 10 per 15 minutes | stops password guessing from one machine |
 | Status lookups from one client IP | 20 per 10 minutes | checking a request now and then is plenty; stops trying ticket numbers in bulk |
+| Assistant messages from one client IP | 20 per 10 minutes and 100 per day | a long troubleshooting chat fits; a script doesn't |
+| Assistant messages from everyone together | 3,000 per day | caps what the AI provider can cost in a day |
 | Failed logins for one admin email, from anywhere | 50 per hour | slows guessing from many IPs; loose on purpose, or anyone who knows an admin's email could lock them out |
 
 - Limits refill steadily (token buckets): 5 per 10 minutes gives one request back every
@@ -590,6 +621,8 @@ restores.
 | Domains (`CUSTOMER_DOMAIN`, `ADMIN_DOMAIN`), `ADMIN_ALLOWED_IPS`, `ACME_EMAIL` | not used | `.env` on the server |
 | Backups (`BACKUP_INTERVAL_HOURS`, `BACKUP_KEEP_DAYS`) | none | 24 h, kept 14 days |
 | Status lookups per client | 20 per 10 minutes | 20 per 10 minutes |
+| Support assistant (`APP_CHAT_ENABLED`, `APP_CHAT_PROVIDER`, `APP_CHAT_MODEL`, `APP_CHAT_API_KEY`) | on, Ollama with qwen3.5:4b on this machine | on, OpenAI or Gemini with a key, or Ollama on a server |
+| Monitoring (`GRAFANA_ADMIN_PASSWORD`, `ALERT_EMAIL`) | Grafana at http://localhost:3000 | Grafana on the server's localhost, alerts by email |
 
 All limits are configurable without code changes.
 
