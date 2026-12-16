@@ -55,7 +55,8 @@ cloud-support-portal/
 ```
 
 ### Running in Docker
-`docker compose --profile app up -d --build` starts six containers:
+`docker compose --profile app up -d --build` starts six containers, and `--profile monitoring`
+two more:
 
 | Service | Image | Port on the host | Notes |
 |---|---|---|---|
@@ -65,6 +66,8 @@ cloud-support-portal/
 | backend | built from `Dockerfile` | 127.0.0.1:8080 | runs as a non-root user; attachments in the `uploads` volume |
 | customer | built from `frontend/customer` | 8081 | nginx; forwards only `POST /api/tickets` and `POST /api/tickets/status` to the API |
 | admin | built from `frontend/admin` | 127.0.0.1:8082 | nginx; forwards `/api/` to the API |
+| prometheus | prom/prometheus | 127.0.0.1:9090 | reads metrics from the API and RabbitMQ every 15 s, keeps 15 days |
+| grafana | grafana/grafana | 127.0.0.1:3000 | dashboard and alert emails ([monitoring.md](monitoring.md)) |
 
 The API image is built in two stages: a JDK stage compiles the jar (dependencies are a
 separate cached layer, so a code change doesn't download them again), and the final
@@ -378,7 +381,7 @@ TicketService.create ──► TicketCreatedEvent ──► EmailOutbox
 5. **Giving up.** After the last retry the row becomes `FAILED`, with the last
    error, the id is parked in `email.failed`, and an ERROR is logged with the
    ticket number. The support team can still find the ticket in the admin app.
-   To send failed emails again, see [deployment.md](deployment.md#emails).
+   To send failed emails again, see [deployment.md](deployment.md#5-emails).
 
 **No duplicates, nothing lost:**
 - Queues are durable and messages persistent, so a RabbitMQ restart keeps them.

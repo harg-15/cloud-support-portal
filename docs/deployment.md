@@ -52,6 +52,8 @@ Not starting: the prod profile needs these settings (see docs/deployment.md):
 | `RABBITMQ_USER`, `RABBITMQ_PASSWORD` | a user other than `guest` and a password of at least 16 characters (`openssl rand -hex 24`). RabbitMQ creates the user on its first start; to change it later, change it in RabbitMQ too, or remove the `rabbitmq` volume (it only holds queued ids, see below) |
 | `APP_MAIL_RETRY_DELAYS` | optional; default `30s,2m,10m,1h,6h` |
 | `APP_BACKOFFICE_EMAIL` | the support team's address; every new ticket is sent here |
+| `GRAFANA_ADMIN_PASSWORD` | Grafana's admin password, at least 16 characters (`openssl rand -hex 24`) |
+| `ALERT_EMAIL` | optional; where monitoring alerts go, default `APP_BACKOFFICE_EMAIL` |
 | `CUSTOMER_DOMAIN`, `ADMIN_DOMAIN` | the two DNS names from step 1 |
 | `ADMIN_ALLOWED_IPS` | the office's public addresses or ranges, space separated, e.g. `203.0.113.10 198.51.100.0/24`. Anyone else gets a 403 page on the admin domain |
 | `ACME_EMAIL` | Let's Encrypt writes here if a certificate is about to expire and renewal keeps failing |
@@ -159,7 +161,20 @@ emails go through Gmail while `MAIL_HOST` is in `.env`, and to Mailpit when it's
 browser tests read emails from Mailpit, so comment out `MAIL_HOST` and `MAIL_PORT` before
 running them. The backend tests use their own mail settings and ignore these.
 
-## 6. Backups
+## 6. Monitoring
+Prometheus and Grafana start with everything else. Grafana listens on the server's localhost
+only; from your computer:
+
+```
+ssh -L 3000:localhost:3000 you@server
+```
+
+then open http://localhost:3000 and log in as `admin` with `GRAFANA_ADMIN_PASSWORD`. Alerts
+(API or RabbitMQ down, failed emails, a mail server that keeps failing, many server errors) are
+emailed to `ALERT_EMAIL`, or `APP_BACKOFFICE_EMAIL` when that's empty. The dashboard and every
+alert are explained in [monitoring.md](monitoring.md).
+
+## 7. Backups
 
 The `backup` container writes, every `BACKUP_INTERVAL_HOURS`:
 
@@ -187,7 +202,7 @@ It asks for confirmation, stops the API, restores the database and the screensho
 backup, and starts the API again. Everything written after the backup is lost. Practise it
 once on a test machine, so the first time isn't an emergency.
 
-## 7. Updating
+## 8. Updating
 
 ```
 git pull
