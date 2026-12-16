@@ -101,11 +101,20 @@ export default function ChatWidget() {
     getChatEnabled().then(setEnabled)
   }, [])
 
-  // Once a visit, a short hello next to the button so people know there's an assistant to ask
+  // Once a visit, a short hello next to the button so people know there's an assistant to ask.
+  // It goes away by itself after a few seconds or once the page scrolls, so it never sits over
+  // the form.
   useEffect(() => {
     if (!enabled || tabStorage.get(GREETING_KEY) || items.length > 0) return
-    const timer = window.setTimeout(() => setGreeting(true), 2500)
-    return () => window.clearTimeout(timer)
+    const show = window.setTimeout(() => setGreeting(true), 2500)
+    const hide = window.setTimeout(() => setGreeting(false), 10_500)
+    const onScroll = () => setGreeting(false)
+    window.addEventListener('scroll', onScroll, { passive: true, once: true })
+    return () => {
+      window.clearTimeout(show)
+      window.clearTimeout(hide)
+      window.removeEventListener('scroll', onScroll)
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [enabled])
 
@@ -240,6 +249,8 @@ export default function ChatWidget() {
         <Box
           role="note"
           sx={{
+            // Phones have no room for it next to the form
+            display: { xs: 'none', sm: 'block' },
             position: 'fixed',
             right: { xs: 16, sm: 24 },
             bottom: { xs: 88 + lift, sm: 96 + lift },
