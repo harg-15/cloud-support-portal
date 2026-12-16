@@ -69,8 +69,9 @@ services:
     # itself, so the API reaches the others by their service names.
     environment:
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB}
-      MAIL_HOST: mailpit
-      MAIL_PORT: "1025"
+      # Mailpit, unless .env sets MAIL_HOST to another SMTP server (e.g. Gmail, to try real delivery)
+      MAIL_HOST: ${MAIL_HOST:-mailpit}
+      MAIL_PORT: ${MAIL_PORT:-1025}
       RABBITMQ_HOST: rabbitmq
       RABBITMQ_USER: ${RABBITMQ_USER:-portal}
       ATTACHMENTS_DIR: /app/uploads
