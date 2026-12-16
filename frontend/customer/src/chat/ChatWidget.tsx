@@ -339,213 +339,215 @@ export default function ChatWidget() {
         )}
       </Button>
 
-      <Box
-        id="support-assistant"
-        role="dialog"
-        aria-modal="false"
-        aria-labelledby="support-assistant-title"
-        hidden={!open}
-        sx={{
-          position: 'fixed',
-          zIndex: 1301,
-          display: open ? 'flex' : 'none',
-          flexDirection: 'column',
-          bgcolor: 'background.default',
-          overflow: 'hidden',
-          inset: { xs: 0, sm: 'auto' },
-          right: { sm: 24 },
-          bottom: { sm: 100 },
-          width: { sm: 410 },
-          // Stops below the site's 64px top bar however short the window is
-          height: { xs: '100dvh', sm: 'min(660px, calc(100dvh - 180px))' },
-          borderRadius: { sm: '24px' },
-          border: { sm: '1px solid' },
-          borderColor: { sm: 'divider' },
-          boxShadow: { sm: '0 30px 70px -24px rgba(29, 26, 36, 0.55)' },
-          '@media (prefers-reduced-motion: no-preference)': {
-            animation: open ? `${rise} 200ms ease-out` : 'none',
-          },
-        }}
-      >
+      {open && (
         <Box
-          component="header"
+          id="support-assistant"
+          role="dialog"
+          aria-modal="false"
+          aria-labelledby="support-assistant-title"
+          hidden={!open}
           sx={{
-            background: 'linear-gradient(135deg, #5b2a8c 0%, #36155a 100%)',
-            color: '#ffffff',
-            px: 2,
-            pt: 1.75,
-            pb: empty ? 2.5 : 1.75,
-            transition: 'padding 200ms ease',
+            position: 'fixed',
+            zIndex: 1301,
+            display: open ? 'flex' : 'none',
+            flexDirection: 'column',
+            bgcolor: 'background.default',
+            overflow: 'hidden',
+            inset: { xs: 0, sm: 'auto' },
+            right: { sm: 24 },
+            bottom: { sm: 100 },
+            width: { sm: 410 },
+            // Stops below the site's 64px top bar however short the window is
+            height: { xs: '100dvh', sm: 'min(660px, calc(100dvh - 180px))' },
+            borderRadius: { sm: '24px' },
+            border: { sm: '1px solid' },
+            borderColor: { sm: 'divider' },
+            boxShadow: { sm: '0 30px 70px -24px rgba(29, 26, 36, 0.55)' },
+            '@media (prefers-reduced-motion: no-preference)': {
+              animation: open ? `${rise} 200ms ease-out` : 'none',
+            },
           }}
         >
-          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.25 }}>
-            <AssistantMark size={40} />
-            <Box sx={{ flex: 1, minWidth: 0 }}>
-              <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
-                <Typography
-                  id="support-assistant-title"
-                  component="h2"
-                  sx={{ fontFamily: fonts.display, fontWeight: 700, fontSize: '1.0625rem', lineHeight: 1.25 }}
-                >
-                  CompWeb Assistant
-                </Typography>
-                <Box
-                  component="span"
-                  sx={{
-                    px: 0.75,
-                    borderRadius: 1,
-                    fontSize: '0.6875rem',
-                    fontWeight: 700,
-                    lineHeight: '18px',
-                    bgcolor: 'rgba(255, 255, 255, 0.18)',
-                  }}
-                >
-                  AI
+          <Box
+            // Not a <header>: the page already has its banner landmark
+            sx={{
+              background: 'linear-gradient(135deg, #5b2a8c 0%, #36155a 100%)',
+              color: '#ffffff',
+              px: 2,
+              pt: 1.75,
+              pb: empty ? 2.5 : 1.75,
+              transition: 'padding 200ms ease',
+            }}
+          >
+            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.25 }}>
+              <AssistantMark size={40} />
+              <Box sx={{ flex: 1, minWidth: 0 }}>
+                <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
+                  <Typography
+                    id="support-assistant-title"
+                    component="h2"
+                    sx={{ fontFamily: fonts.display, fontWeight: 700, fontSize: '1.0625rem', lineHeight: 1.25 }}
+                  >
+                    CompWeb Assistant
+                  </Typography>
+                  <Box
+                    component="span"
+                    sx={{
+                      px: 0.75,
+                      borderRadius: 1,
+                      fontSize: '0.6875rem',
+                      fontWeight: 700,
+                      lineHeight: '18px',
+                      bgcolor: 'rgba(255, 255, 255, 0.18)',
+                    }}
+                  >
+                    AI
+                  </Box>
+                </Box>
+                <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, color: '#d9cbe8', fontSize: '0.8125rem' }}>
+                  <Box component="span" aria-hidden sx={{ width: 7, height: 7, borderRadius: '50%', bgcolor: '#6fd3a0' }} />
+                  Online now
                 </Box>
               </Box>
-              <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, color: '#d9cbe8', fontSize: '0.8125rem' }}>
-                <Box component="span" aria-hidden sx={{ width: 7, height: 7, borderRadius: '50%', bgcolor: '#6fd3a0' }} />
-                Online now
-              </Box>
-            </Box>
-            {!empty && (
-              <Tooltip title="Start a new chat">
-                <IconButton onClick={startOver} aria-label="Start a new chat" sx={{ color: '#ffffff' }}>
-                  <RestartAltIcon />
-                </IconButton>
-              </Tooltip>
-            )}
-            <IconButton onClick={close} aria-label="Close the assistant" sx={{ color: '#ffffff', mr: -1 }}>
-              <CloseIcon />
-            </IconButton>
-          </Box>
-          {empty && (
-            <Box sx={{ mt: 2.5 }}>
-              <Typography sx={{ fontFamily: fonts.display, fontWeight: 700, fontSize: '1.625rem', lineHeight: 1.2 }}>
-                How can I help?
-              </Typography>
-              <Typography sx={{ color: '#e6d6f8', fontSize: '0.9375rem', mt: 0.5 }}>
-                Describe the problem and I'll walk you through a fix, or get a request ready for our team.
-              </Typography>
-            </Box>
-          )}
-        </Box>
-
-        <Box
-          ref={scrollRef}
-          sx={{ flex: 1, overflowY: 'auto', px: 2, pt: empty ? 0 : 2, pb: 2, overscrollBehavior: 'contain' }}
-        >
-          {empty ? (
-            <Welcome onPick={(text) => send(text)} />
-          ) : (
-            <Box component="ol" aria-label="Conversation" sx={{ listStyle: 'none', m: 0, p: 0, display: 'grid', gap: 1.75 }}>
-              {items.map((item) => (
-                <Box component="li" key={item.id}>
-                  {item.role === 'USER' ? (
-                    <UserBubble item={item} />
-                  ) : (
-                    <AssistantBubble
-                      item={item}
-                      slow={slow && item.streaming === true}
-                      onRetry={() => retry(item)}
-                      onContinue={continueToForm}
-                    />
-                  )}
-                </Box>
-              ))}
-            </Box>
-          )}
-        </Box>
-
-        <Box sx={{ px: 1.5, pt: 1.25, pb: 1.25, borderTop: '1px solid', borderColor: 'divider', bgcolor: 'background.paper' }}>
-          {full ? (
-            <Box sx={{ textAlign: 'center', py: 1 }}>
-              <Typography variant="body2" sx={{ mb: 1 }}>This chat has reached its length limit.</Typography>
-              <Button variant="outlined" size="small" onClick={startOver} startIcon={<RestartAltIcon />}>
-                Start a new chat
-              </Button>
-            </Box>
-          ) : (
-            <Box
-              component="form"
-              onSubmit={(event) => {
-                event.preventDefault()
-                send(draft)
-              }}
-              sx={{
-                display: 'flex',
-                alignItems: 'flex-end',
-                gap: 1,
-                pl: 2,
-                pr: 0.75,
-                py: 0.75,
-                borderRadius: '22px',
-                border: '1px solid',
-                borderColor: 'field.border',
-                bgcolor: 'field.background',
-                transition: 'border-color 150ms ease',
-                '&:focus-within': { borderColor: 'primary.main', outline: '1px solid', outlineColor: 'primary.main' },
-              }}
-            >
-              <InputBase
-                inputRef={inputRef}
-                value={draft}
-                onChange={(event) => setDraft(event.target.value.slice(0, MAX_LENGTH))}
-                onKeyDown={onKeyDown}
-                multiline
-                maxRows={5}
-                placeholder="Describe the problem…"
-                inputProps={{ 'aria-label': 'Message to the assistant', maxLength: MAX_LENGTH }}
-                sx={{ flex: 1, py: 0.75, fontSize: '0.9375rem' }}
-              />
-              <IconButton
-                type="submit"
-                aria-label="Send"
-                disabled={busy || !draft.trim()}
-                sx={{
-                  background: 'linear-gradient(135deg, #5b2a8c 0%, #36155a 100%)',
-                  color: '#ffffff',
-                  width: 38,
-                  height: 38,
-                  minHeight: 0,
-                  '&.Mui-disabled': { background: 'none', bgcolor: 'action.disabledBackground', color: 'action.disabled' },
-                }}
-              >
-                <ArrowUpwardIcon fontSize="small" />
+              {!empty && (
+                <Tooltip title="Start a new chat">
+                  <IconButton onClick={startOver} aria-label="Start a new chat" sx={{ color: '#ffffff' }}>
+                    <RestartAltIcon />
+                  </IconButton>
+                </Tooltip>
+              )}
+              <IconButton onClick={close} aria-label="Close the assistant" sx={{ color: '#ffffff', mr: -1 }}>
+                <CloseIcon />
               </IconButton>
             </Box>
-          )}
-          {draft.length > MAX_LENGTH - 100 ? (
-            <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.75, textAlign: 'center' }}>
-              {MAX_LENGTH - draft.length} characters left
-            </Typography>
-          ) : (
-            <Box
-              sx={{
-                mt: 0.875,
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                gap: 0.625,
-                color: 'text.secondary',
-                fontSize: '0.71875rem',
-                letterSpacing: '0.01em',
-                flexWrap: 'wrap',
-                rowGap: 0.25,
-              }}
-            >
-              <LockOutlinedIcon aria-hidden sx={{ fontSize: 13, opacity: 0.8 }} />
-              <span>Never saved</span>
-              <Box component="span" aria-hidden sx={{ width: 3, height: 3, borderRadius: '50%', bgcolor: 'currentColor', opacity: 0.5 }} />
-              <span>Don't share passwords</span>
-              <Box component="span" aria-hidden sx={{ width: 3, height: 3, borderRadius: '50%', bgcolor: 'currentColor', opacity: 0.5 }} />
-              <span>AI can be wrong</span>
-            </Box>
-          )}
-        </Box>
+            {empty && (
+              <Box sx={{ mt: 2.5 }}>
+                <Typography sx={{ fontFamily: fonts.display, fontWeight: 700, fontSize: '1.625rem', lineHeight: 1.2 }}>
+                  How can I help?
+                </Typography>
+                <Typography sx={{ color: '#e6d6f8', fontSize: '0.9375rem', mt: 0.5 }}>
+                  Describe the problem and I'll walk you through a fix, or get a request ready for our team.
+                </Typography>
+              </Box>
+            )}
+          </Box>
 
-        <Box role="status" aria-live="polite" sx={visuallyHidden}>{announcement}</Box>
-      </Box>
+          <Box
+            ref={scrollRef}
+            sx={{ flex: 1, overflowY: 'auto', px: 2, pt: empty ? 0 : 2, pb: 2, overscrollBehavior: 'contain' }}
+          >
+            {empty ? (
+              <Welcome onPick={(text) => send(text)} />
+            ) : (
+              <Box component="ol" aria-label="Conversation" sx={{ listStyle: 'none', m: 0, p: 0, display: 'grid', gap: 1.75 }}>
+                {items.map((item) => (
+                  <Box component="li" key={item.id}>
+                    {item.role === 'USER' ? (
+                      <UserBubble item={item} />
+                    ) : (
+                      <AssistantBubble
+                        item={item}
+                        slow={slow && item.streaming === true}
+                        onRetry={() => retry(item)}
+                        onContinue={continueToForm}
+                      />
+                    )}
+                  </Box>
+                ))}
+              </Box>
+            )}
+          </Box>
+
+          <Box sx={{ px: 1.5, pt: 1.25, pb: 1.25, borderTop: '1px solid', borderColor: 'divider', bgcolor: 'background.paper' }}>
+            {full ? (
+              <Box sx={{ textAlign: 'center', py: 1 }}>
+                <Typography variant="body2" sx={{ mb: 1 }}>This chat has reached its length limit.</Typography>
+                <Button variant="outlined" size="small" onClick={startOver} startIcon={<RestartAltIcon />}>
+                  Start a new chat
+                </Button>
+              </Box>
+            ) : (
+              <Box
+                component="form"
+                onSubmit={(event) => {
+                  event.preventDefault()
+                  send(draft)
+                }}
+                sx={{
+                  display: 'flex',
+                  alignItems: 'flex-end',
+                  gap: 1,
+                  pl: 2,
+                  pr: 0.75,
+                  py: 0.75,
+                  borderRadius: '22px',
+                  border: '1px solid',
+                  borderColor: 'field.border',
+                  bgcolor: 'field.background',
+                  transition: 'border-color 150ms ease',
+                  '&:focus-within': { borderColor: 'primary.main', outline: '1px solid', outlineColor: 'primary.main' },
+                }}
+              >
+                <InputBase
+                  inputRef={inputRef}
+                  value={draft}
+                  onChange={(event) => setDraft(event.target.value.slice(0, MAX_LENGTH))}
+                  onKeyDown={onKeyDown}
+                  multiline
+                  maxRows={5}
+                  placeholder="Describe the problem…"
+                  inputProps={{ 'aria-label': 'Your question for the assistant', maxLength: MAX_LENGTH }}
+                  sx={{ flex: 1, py: 0.75, fontSize: '0.9375rem' }}
+                />
+                <IconButton
+                  type="submit"
+                  aria-label="Send"
+                  disabled={busy || !draft.trim()}
+                  sx={{
+                    background: 'linear-gradient(135deg, #5b2a8c 0%, #36155a 100%)',
+                    color: '#ffffff',
+                    width: 38,
+                    height: 38,
+                    minHeight: 0,
+                    '&.Mui-disabled': { background: 'none', bgcolor: 'action.disabledBackground', color: 'action.disabled' },
+                  }}
+                >
+                  <ArrowUpwardIcon fontSize="small" />
+                </IconButton>
+              </Box>
+            )}
+            {draft.length > MAX_LENGTH - 100 ? (
+              <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.75, textAlign: 'center' }}>
+                {MAX_LENGTH - draft.length} characters left
+              </Typography>
+            ) : (
+              <Box
+                sx={{
+                  mt: 0.875,
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: 0.625,
+                  color: 'text.secondary',
+                  fontSize: '0.71875rem',
+                  letterSpacing: '0.01em',
+                  flexWrap: 'wrap',
+                  rowGap: 0.25,
+                }}
+              >
+                <LockOutlinedIcon aria-hidden sx={{ fontSize: 13, opacity: 0.8 }} />
+                <span>Never saved</span>
+                <Box component="span" aria-hidden sx={{ width: 3, height: 3, borderRadius: '50%', bgcolor: 'currentColor', opacity: 0.5 }} />
+                <span>Don't share passwords</span>
+                <Box component="span" aria-hidden sx={{ width: 3, height: 3, borderRadius: '50%', bgcolor: 'currentColor', opacity: 0.5 }} />
+                <span>AI can be wrong</span>
+              </Box>
+            )}
+          </Box>
+
+          <Box role="status" aria-live="polite" sx={visuallyHidden}>{announcement}</Box>
+        </Box>
+      )}
     </>
   )
 }
