@@ -1,4 +1,5 @@
 import Box from '@mui/material/Box'
+import ChatWidget from './chat/ChatWidget.tsx'
 import SiteFooter from './components/SiteFooter.tsx'
 import SiteHeader from './components/SiteHeader.tsx'
 import CheckStatusPage from './pages/CheckStatusPage.tsx'
@@ -33,6 +34,7 @@ export default function App() {
         {checking ? <CheckStatusPage /> : <SubmitRequestPage />}
       </Box>
       <SiteFooter />
+      <ChatWidget />
     </Box>
   )
 }

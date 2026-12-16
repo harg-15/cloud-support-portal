@@ -12,9 +12,8 @@ import { parseApiError } from '../api/errors.ts'
 import { lookUpStatus } from '../api/tickets.ts'
 import type { TicketStatus, TicketStatusView } from '../types.ts'
 import { formatDateTime } from '../utils/format.ts'
+import { MEANING, TICKET_NO } from '../utils/status.ts'
 import { isValidEmail } from '../utils/validation.ts'
-
-const TICKET_NO = /^CW-\d{8}-\d{4,}$/
 
 // The three steps a request goes through. Closed is shown as the last step, done.
 const STEPS: { status: TicketStatus; label: string }[] = [
@@ -22,16 +21,6 @@ const STEPS: { status: TicketStatus; label: string }[] = [
   { status: 'IN_PROGRESS', label: 'In progress' },
   { status: 'RESOLVED', label: 'Resolved' },
 ]
-
-const MEANING: Record<TicketStatus, { label: string; text: string }> = {
-  OPEN: { label: 'Open', text: "We've received your request. Someone from the support team will pick it up soon." },
-  IN_PROGRESS: { label: 'In progress', text: 'Someone on the support team is working on it.' },
-  RESOLVED: {
-    label: 'Resolved',
-    text: "We believe it's fixed. If it isn't, reply to our last email and we'll pick it up again.",
-  },
-  CLOSED: { label: 'Closed', text: 'This request is closed. For anything new, send a new request.' },
-}
 
 function stepIndex(status: TicketStatus) {
   return status === 'CLOSED' ? STEPS.length - 1 : STEPS.findIndex((step) => step.status === status)

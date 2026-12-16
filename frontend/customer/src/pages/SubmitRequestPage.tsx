@@ -14,6 +14,7 @@ import ConfirmationNumberOutlinedIcon from '@mui/icons-material/ConfirmationNumb
 import MarkEmailReadOutlinedIcon from '@mui/icons-material/MarkEmailReadOutlined'
 import SupportAgentOutlinedIcon from '@mui/icons-material/SupportAgentOutlined'
 import { parseApiError } from '../api/errors.ts'
+import { onDraft } from '../chat/draft.ts'
 import serverRack from '../assets/server-rack.webp'
 import { createTicket } from '../api/tickets.ts'
 import AttachmentPicker from '../components/AttachmentPicker.tsx'
@@ -154,6 +155,26 @@ export default function SubmitRequestPage() {
       focusAfterSubmit.current = null
     }
   }, [submitting])
+
+  // A request the assistant prepared: fill in what it wrote, keep anything already typed elsewhere,
+  // and take the customer to the form to add their details
+  useEffect(() => onDraft((draft) => {
+    setSummary(null)
+    setValues((current) => ({
+      ...current,
+      subject: draft.subject.slice(0, 150),
+      message: draft.description.slice(0, MESSAGE_MAX),
+      complaintType: draft.complaintType,
+      priority: draft.priority,
+    }))
+    setErrors({})
+    setFormError(null)
+    announce('The assistant filled in the request type, priority, subject and message. Add your details and send it.')
+    requestAnimationFrame(() => {
+      document.getElementById('your-details')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+      focusField('customerName')
+    })
+  }), [])
 
   // A file dropped next to the drop zone would make the browser open it and lose the form
   useEffect(() => {
