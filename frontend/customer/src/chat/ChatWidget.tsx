@@ -13,6 +13,7 @@ import CloseIcon from '@mui/icons-material/Close'
 import CloudOutlinedIcon from '@mui/icons-material/CloudOutlined'
 import ConfirmationNumberOutlinedIcon from '@mui/icons-material/ConfirmationNumberOutlined'
 import LanguageIcon from '@mui/icons-material/Language'
+import LockOutlinedIcon from '@mui/icons-material/LockOutlined'
 import MailOutlinedIcon from '@mui/icons-material/MailOutlined'
 import RestartAltIcon from '@mui/icons-material/RestartAlt'
 import type { SvgIconComponent } from '@mui/icons-material'
@@ -502,11 +503,33 @@ export default function ChatWidget() {
               </IconButton>
             </Box>
           )}
-          <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.75, textAlign: 'center' }}>
-            {draft.length > MAX_LENGTH - 100
-              ? `${MAX_LENGTH - draft.length} characters left`
-              : "AI can make mistakes. Never share passwords here."}
-          </Typography>
+          {draft.length > MAX_LENGTH - 100 ? (
+            <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.75, textAlign: 'center' }}>
+              {MAX_LENGTH - draft.length} characters left
+            </Typography>
+          ) : (
+            <Box
+              sx={{
+                mt: 0.875,
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: 0.625,
+                color: 'text.secondary',
+                fontSize: '0.71875rem',
+                letterSpacing: '0.01em',
+                flexWrap: 'wrap',
+                rowGap: 0.25,
+              }}
+            >
+              <LockOutlinedIcon aria-hidden sx={{ fontSize: 13, opacity: 0.8 }} />
+              <span>Never saved</span>
+              <Box component="span" aria-hidden sx={{ width: 3, height: 3, borderRadius: '50%', bgcolor: 'currentColor', opacity: 0.5 }} />
+              <span>Don't share passwords</span>
+              <Box component="span" aria-hidden sx={{ width: 3, height: 3, borderRadius: '50%', bgcolor: 'currentColor', opacity: 0.5 }} />
+              <span>AI can be wrong</span>
+            </Box>
+          )}
         </Box>
 
         <Box role="status" aria-live="polite" sx={visuallyHidden}>{announcement}</Box>
