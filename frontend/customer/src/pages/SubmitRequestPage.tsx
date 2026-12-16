@@ -510,6 +510,7 @@ export default function SubmitRequestPage() {
             </FormSection>
 
             <Box
+              data-bottom-bar
               sx={{
                 position: 'sticky',
                 bottom: 0,

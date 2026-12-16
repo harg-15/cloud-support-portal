@@ -90,6 +90,7 @@ export default function ChatWidget() {
   const [slow, setSlow] = useState(false)
   const [announcement, setAnnouncement] = useState('')
   const [greeting, setGreeting] = useState(false)
+  const lift = useBottomBarLift()
 
   const launcherRef = useRef<HTMLButtonElement>(null)
   const inputRef = useRef<HTMLTextAreaElement>(null)
@@ -241,7 +242,7 @@ export default function ChatWidget() {
           sx={{
             position: 'fixed',
             right: { xs: 16, sm: 24 },
-            bottom: { xs: 80, sm: 92 },
+            bottom: { xs: 88 + lift, sm: 96 + lift },
             zIndex: 1300,
             width: 'min(300px, calc(100vw - 32px))',
             p: 1.75,
@@ -286,7 +287,7 @@ export default function ChatWidget() {
         sx={{
           position: 'fixed',
           right: { xs: 16, sm: 24 },
-          bottom: { xs: 16, sm: 24 },
+          bottom: { xs: 16 + lift, sm: 24 + lift },
           zIndex: 1300,
           display: open ? { xs: 'none', sm: 'inline-flex' } : 'inline-flex',
           width: 60,
@@ -299,7 +300,7 @@ export default function ChatWidget() {
           color: '#ffffff',
           fontSize: '0.9375rem',
           boxShadow: '0 14px 34px -10px rgba(54, 21, 90, 0.7)',
-          transition: 'transform 150ms ease, box-shadow 150ms ease',
+          transition: 'transform 150ms ease, box-shadow 150ms ease, bottom 150ms ease',
           '&:hover': { transform: 'translateY(-1px)', boxShadow: '0 18px 38px -10px rgba(54, 21, 90, 0.8)' },
         }}
       >
@@ -536,6 +537,41 @@ export default function ChatWidget() {
       </Box>
     </>
   )
+}
+
+/**
+ * How far to raise the button so it doesn't cover a sticky bar at the bottom of the page (the
+ * request form's Submit bar on a phone). Zero when no such bar is under the button.
+ */
+function useBottomBarLift() {
+  const [lift, setLift] = useState(0)
+  useEffect(() => {
+    let frame = 0
+    const measure = () => {
+      cancelAnimationFrame(frame)
+      frame = requestAnimationFrame(() => {
+        const bar = document.querySelector<HTMLElement>('[data-bottom-bar]')
+        const rect = bar?.getBoundingClientRect()
+        const underButton = rect
+          && rect.bottom >= window.innerHeight - 2
+          && rect.top < window.innerHeight
+          && rect.right > window.innerWidth - 110
+        setLift(underButton ? Math.ceil(window.innerHeight - rect.top) : 0)
+      })
+    }
+    measure()
+    window.addEventListener('scroll', measure, { passive: true })
+    window.addEventListener('resize', measure)
+    const observer = new MutationObserver(measure)
+    observer.observe(document.body, { childList: true, subtree: true })
+    return () => {
+      cancelAnimationFrame(frame)
+      window.removeEventListener('scroll', measure)
+      window.removeEventListener('resize', measure)
+      observer.disconnect()
+    }
+  }, [])
+  return lift
 }
 
 /** The assistant's face: a sparkle on a soft white disc, used on the button, header and replies. */
