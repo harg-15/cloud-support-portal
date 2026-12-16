@@ -25,7 +25,8 @@ class ProductionSettingsCheckTest {
                 .withProperty("APP_MAIL_FROM", "CompWeb Support <no-reply@compwebsol.in>")
                 .withProperty("RABBITMQ_USER", "portal")
                 .withProperty("RABBITMQ_PASSWORD", "a-long-rabbitmq-secret")
-                .withProperty("GRAFANA_ADMIN_PASSWORD", "a-long-grafana-secret");
+                .withProperty("GRAFANA_ADMIN_PASSWORD", "a-long-grafana-secret")
+                .withProperty("OLLAMA_BASE_URL", "http://ollama.internal:11434");
         environment.setActiveProfiles("prod");
         return environment;
     }
@@ -79,5 +80,25 @@ class ProductionSettingsCheckTest {
         assertThatThrownBy(() -> ProductionSettingsCheck.check(environment))
                 .hasMessageContaining("JWT_SECRET")
                 .hasMessageContaining("ADMIN_PASSWORD");
+    }
+
+    @Test
+    void aCloudAssistantNeedsItsKeyAndModel() {
+        MockEnvironment environment = production().withProperty("APP_CHAT_PROVIDER", "openai");
+
+        assertThatThrownBy(() -> ProductionSettingsCheck.check(environment))
+                .hasMessageContaining("APP_CHAT_API_KEY")
+                .hasMessageContaining("APP_CHAT_MODEL");
+
+        environment.withProperty("APP_CHAT_API_KEY", "sk-test").withProperty("APP_CHAT_MODEL", "a-small-model");
+        assertThatCode(() -> ProductionSettingsCheck.check(environment)).doesNotThrowAnyException();
+    }
+
+    @Test
+    void anAssistantThatIsOffNeedsNothing() {
+        MockEnvironment environment = production()
+                .withProperty("APP_CHAT_ENABLED", "false")
+                .withProperty("APP_CHAT_PROVIDER", "something-else");
+        assertThatCode(() -> ProductionSettingsCheck.check(environment)).doesNotThrowAnyException();
     }
 }
