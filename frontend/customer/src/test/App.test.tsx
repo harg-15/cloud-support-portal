@@ -21,23 +21,9 @@ describe('App', () => {
     expect(await axeViolations(container)).toEqual([])
   })
 
-  it('switches to dark mode and remembers the choice', async () => {
-    const user = userEvent.setup()
-    const { unmount } = renderWithTheme(<App />)
-
-    await user.click(screen.getByRole('button', { name: 'Switch to dark mode' }))
-
-    expect(document.documentElement).toHaveClass('dark')
-    expect(localStorage.getItem('mui-mode')).toBe('dark')
-    expect(screen.getByRole('button', { name: 'Switch to light mode' })).toBeInTheDocument()
-
-    unmount()
+  it('has no theme button: light or dark follows the system', () => {
     renderWithTheme(<App />)
-    expect(screen.getByRole('button', { name: 'Switch to light mode' })).toBeInTheDocument()
-
-    await user.click(screen.getByRole('button', { name: 'Switch to light mode' }))
-    expect(document.documentElement).toHaveClass('light')
-    expect(localStorage.getItem('mui-mode')).toBe('light')
+    expect(screen.queryByRole('button', { name: /Switch to (dark|light) mode/ })).toBeNull()
   })
 
   it('still works when storage is blocked', async () => {
@@ -48,8 +34,8 @@ describe('App', () => {
     }
     try {
       renderWithTheme(<App />)
-      await user.click(screen.getByRole('button', { name: 'Switch to dark mode' }))
-      expect(screen.getByRole('button', { name: 'Switch to light mode' })).toBeInTheDocument()
+      await user.click(screen.getByRole('button', { name: 'Submit request' }))
+      expect(screen.getByRole('heading', { level: 1, name: 'Request cloud support' })).toBeInTheDocument()
     } finally {
       Storage.prototype.setItem = original
     }

@@ -9,7 +9,7 @@ import theme from './theme.ts'
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <ThemeProvider theme={theme} noSsr>
+    <ThemeProvider theme={theme} defaultMode="system" modeStorageKey="compweb-color-mode" noSsr>
       <CssBaseline />
       <BrowserRouter>
         <App />

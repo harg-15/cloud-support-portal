@@ -130,12 +130,11 @@ test('a double tap on Submit sends one request', async ({ page }) => {
   expect(posts).toBe(1)
 })
 
-test('dark mode is remembered after a reload', async ({ page }) => {
-  await page.getByRole('button', { name: 'Switch to dark mode' }).click()
+test('light and dark follow the system setting', async ({ page }) => {
+  await page.emulateMedia({ colorScheme: 'dark' })
   await expect(page.locator('html')).toHaveClass(/dark/)
-  await page.reload()
-  await expect(page.locator('html')).toHaveClass(/dark/)
-  await expect(page.getByRole('button', { name: 'Switch to light mode' })).toBeVisible()
+  await page.emulateMedia({ colorScheme: 'light' })
+  await expect(page.locator('html')).toHaveClass(/light/)
 })
 
 test('the page fits the screen without sideways scrolling', async ({ page }) => {
