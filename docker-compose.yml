@@ -127,12 +127,17 @@ services:
     env_file: .env
     # These win over the same names in .env. Inside Docker, "localhost" is the container
     # itself, so the API reaches the others by their service names.
+    # host.docker.internal is built into Docker Desktop; on Linux it needs this line
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     environment:
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB}
       # Mailpit, unless .env sets MAIL_HOST to another SMTP server (e.g. Gmail, to try real delivery)
       MAIL_HOST: ${MAIL_HOST:-mailpit}
       MAIL_PORT: ${MAIL_PORT:-1025}
       RABBITMQ_HOST: rabbitmq
+      # The support assistant's local model (Ollama on this machine), unless .env says otherwise
+      OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://host.docker.internal:11434}
       RABBITMQ_USER: ${RABBITMQ_USER:-portal}
       ATTACHMENTS_DIR: /app/uploads
       # On unless you start the stack with APP_RATE_LIMIT_ENABLED=false, e.g. for scripts/load-test.mjs

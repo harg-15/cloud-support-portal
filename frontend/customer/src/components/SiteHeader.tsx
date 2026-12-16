@@ -2,7 +2,6 @@ import Box from '@mui/material/Box'
 import Link from '@mui/material/Link'
 import Container from '@mui/material/Container'
 import Logo from './Logo.tsx'
-import ThemeToggle from './ThemeToggle.tsx'
 
 export default function SiteHeader({ checking = false }: { checking?: boolean }) {
   return (
@@ -35,7 +34,6 @@ export default function SiteHeader({ checking = false }: { checking?: boolean })
           >
             {checking ? 'New request' : 'Check a request'}
           </Link>
-          <ThemeToggle />
         </Box>
       </Container>
     </Box>

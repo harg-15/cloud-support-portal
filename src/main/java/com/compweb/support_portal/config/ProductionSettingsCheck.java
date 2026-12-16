@@ -77,9 +77,37 @@ public class ProductionSettingsCheck implements ApplicationListener<ApplicationE
         if ("false".equalsIgnoreCase(environment.getProperty("APP_RATE_LIMIT_ENABLED"))) {
             problems.add("  APP_RATE_LIMIT_ENABLED: must not be false in production");
         }
+        problems.addAll(chatProblems(environment));
         if (!problems.isEmpty()) {
             throw new IllegalStateException("Not starting: the prod profile needs these settings "
                     + "(see docs/deployment.md):\n" + String.join("\n", problems));
         }
+    }
+
+    // The assistant is on by default. With a cloud provider it needs a key and a model; Ollama needs
+    // neither, but on a server its address must be set, as there's no Ollama next to the container.
+    private static List<String> chatProblems(Environment environment) {
+        if ("false".equalsIgnoreCase(environment.getProperty("APP_CHAT_ENABLED"))) {
+            return List.of();
+        }
+        String provider = environment.getProperty("APP_CHAT_PROVIDER", "ollama");
+        List<String> problems = new ArrayList<>();
+        switch (provider) {
+            case "openai", "google-genai" -> {
+                if (!SET.test(environment.getProperty("APP_CHAT_API_KEY"))) {
+                    problems.add("  APP_CHAT_API_KEY: the " + provider + " API key for the support assistant");
+                }
+                if (!SET.test(environment.getProperty("APP_CHAT_MODEL"))) {
+                    problems.add("  APP_CHAT_MODEL: which " + provider + " model the support assistant uses");
+                }
+            }
+            case "ollama" -> {
+                if (!SET.test(environment.getProperty("OLLAMA_BASE_URL"))) {
+                    problems.add("  OLLAMA_BASE_URL: where Ollama runs, for the support assistant");
+                }
+            }
+            default -> problems.add("  APP_CHAT_PROVIDER: ollama, openai or google-genai (or APP_CHAT_ENABLED=false)");
+        }
+        return problems;
     }
 }

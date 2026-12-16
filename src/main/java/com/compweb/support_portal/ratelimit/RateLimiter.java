@@ -29,7 +29,9 @@ public class RateLimiter {
         this.enabled = properties.enabled();
         // A bucket left alone for its longest period is full again, so forgetting it changes nothing
         Duration longest = Stream.of(properties.ticketsPerClient(), properties.ticketsSiteWide(),
-                        properties.loginFailuresPerClient(), properties.loginFailuresPerAccount())
+                        properties.loginFailuresPerClient(), properties.loginFailuresPerAccount(),
+                        properties.statusLookupsPerClient(), properties.chatMessagesPerClient(),
+                        properties.chatMessagesSiteWide())
                 .flatMap(List::stream)
                 .map(Limit::period)
                 .max(Duration::compareTo)

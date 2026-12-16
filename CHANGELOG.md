@@ -12,6 +12,13 @@
   response times, errors, memory, database) and five alerts emailed to the support team. See
   [docs/monitoring.md](docs/monitoring.md). `/actuator/prometheus` answers only private networks.
   New settings: `GRAFANA_ADMIN_PASSWORD` (required) and `ALERT_EMAIL`.
+- AI support assistant on the customer website: troubleshooting steps from CompWeb's help
+  guides first, then a prepared request the customer checks and sends; status questions show
+  the status form. Personal details are hidden before reaching the AI, off-topic and
+  rule-breaking messages are refused, nothing is stored, and replies are rate limited per
+  visitor and site-wide. Grafana shows its replies and alerts when it keeps failing. Works
+  with Ollama, OpenAI or Gemini. See
+  [docs/assistant.md](docs/assistant.md). New settings: `APP_CHAT_*`, `OLLAMA_BASE_URL`.
 
 ## 1.0.0 (13 December 2026)
 

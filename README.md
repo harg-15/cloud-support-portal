@@ -15,6 +15,11 @@ the status at any time with the ticket number and their email address.
 - Get a ticket number like `CW-20261213-0004` on screen and in a confirmation email.
 - Check a request's status and read the team's replies, with the ticket number and email.
   Internal notes are never shown.
+- Ask the **AI assistant** (the sparkle button at the bottom right). It walks customers
+  through fixes for email, websites, Tally on Cloud, printers, CCTV and more, and when the
+  fix doesn't work, gets a request ready for the team. It hides emails, phone numbers and
+  passwords before anything reaches the AI, and won't talk about anything except CompWeb
+  support. See [docs/assistant.md](docs/assistant.md).
 - Works on phones, in light and dark mode, with a keyboard and with screen readers.
 
 **For the support team** (internal website, login required)
@@ -124,6 +129,12 @@ Grafana. The **Support Portal** dashboard shows requests, emails, queues, respon
 errors, and Grafana emails the support team when the API or RabbitMQ is down, emails fail or
 errors pile up. See [docs/monitoring.md](docs/monitoring.md).
 
+### Support assistant
+The assistant runs on Ollama on your own machine during development: install Ollama, run
+`ollama pull qwen3.5:4b`, and it works with no key. In production set `APP_CHAT_PROVIDER` to
+`openai` or `google-genai` with `APP_CHAT_API_KEY` and `APP_CHAT_MODEL`, or keep Ollama on a
+server. See [docs/assistant.md](docs/assistant.md).
+
 ## Tests
 | | Where | Run |
 |---|---|---|
@@ -131,6 +142,7 @@ errors pile up. See [docs/monitoring.md](docs/monitoring.md).
 | Websites: components and pages, with axe | `frontend/*/src/test` | `npm test` in each app |
 | Browser tests: customers and staff on desktop, Android and iPhone | `e2e/` | see [docs/testing.md](docs/testing.md) |
 | Smoke test of the running stack | `scripts/smoke-test.sh` | `ADMIN_EMAIL=… ADMIN_PASSWORD=… scripts/smoke-test.sh` |
+| Practice questions for the AI assistant (help, hand-over, off-topic, prompt injection) | `scripts/chat-eval.mjs` | `node scripts/chat-eval.mjs` |
 | Load, spike, soak and abuse tests | `scripts/load-test.mjs` | see the top of the file |
 
 Every pull request runs all of it except the load tests in GitHub Actions, and can't be merged
@@ -156,6 +168,7 @@ Everything is set in `.env`; [.env.example](.env.example) explains each value.
 | `APP_MAIL_RETRY_DELAYS` | when to retry a failed email (default `30s,2m,10m,1h,6h`) |
 | `RABBITMQ_USER`, `RABBITMQ_PASSWORD` | the email queue; RabbitMQ creates this user on its first start |
 | `GRAFANA_ADMIN_PASSWORD`, `ALERT_EMAIL` | Grafana's admin password; where alerts go (default `APP_BACKOFFICE_EMAIL`) |
+| `APP_CHAT_ENABLED`, `APP_CHAT_PROVIDER`, `APP_CHAT_MODEL`, `APP_CHAT_API_KEY`, `OLLAMA_BASE_URL` | the AI assistant: on or off, `ollama` / `openai` / `google-genai`, the model, the provider's key, where Ollama runs |
 | `APP_RATE_LIMIT_ENABLED` | keep `true`; `false` only for load and browser tests |
 | `CUSTOMER_DOMAIN`, `ADMIN_DOMAIN`, `ADMIN_ALLOWED_IPS`, `ACME_EMAIL` | production only: domains, office addresses, Let's Encrypt contact |
 | `BACKUP_INTERVAL_HOURS`, `BACKUP_KEEP_DAYS` | production only: backups (defaults 24 and 14) |

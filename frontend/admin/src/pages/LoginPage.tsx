@@ -15,7 +15,6 @@ import { parseApiError } from '../api/errors.ts'
 import { useAuth } from '../auth/AuthContext.ts'
 import serverRack from '../assets/server-rack.webp'
 import Logo from '../components/Logo.tsx'
-import ThemeToggle from '../components/ThemeToggle.tsx'
 import { fonts } from '../theme.ts'
 import { safeRedirect } from '../utils/safeRedirect.ts'
 
@@ -185,12 +184,9 @@ export default function LoginPage() {
               Mock data is on. Log in with <strong>admin@compwebsol.in</strong> and <strong>admin123</strong>.
             </Alert>
           )}
-          <Box sx={{ mt: 4, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 2 }}>
-            <Typography variant="body2" color="text.secondary">
-              For CompWeb support staff only.
-            </Typography>
-            <ThemeToggle color="default" />
-          </Box>
+          <Typography variant="body2" color="text.secondary" sx={{ mt: 4 }}>
+            For CompWeb support staff only.
+          </Typography>
         </Box>
       </Box>
     </Box>

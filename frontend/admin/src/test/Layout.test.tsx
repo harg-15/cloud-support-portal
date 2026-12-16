@@ -6,19 +6,10 @@ import { renderApp, resetApp } from './renderApp.tsx'
 describe('admin layout', () => {
   beforeEach(() => resetApp())
 
-  it('switches to dark mode and remembers the choice', async () => {
-    const user = userEvent.setup()
-    const { unmount } = renderApp('/dashboard')
-
-    await user.click((await screen.findAllByRole('button', { name: 'Switch to dark mode' }))[0])
-
-    expect(document.documentElement).toHaveClass('dark')
-    expect(localStorage.getItem('mui-mode')).toBe('dark')
-    expect(screen.getAllByRole('button', { name: 'Switch to light mode' }).length).toBeGreaterThan(0)
-
-    unmount()
+  it('has no theme button: light or dark follows the system', async () => {
     renderApp('/dashboard')
-    expect((await screen.findAllByRole('button', { name: 'Switch to light mode' })).length).toBeGreaterThan(0)
+    expect((await screen.findAllByRole('button', { name: /Support Admin/ })).length).toBeGreaterThan(0)
+    expect(screen.queryByRole('button', { name: /Switch to (dark|light) mode/ })).toBeNull()
   })
 
   it('keeps working when the browser blocks storage', async () => {
@@ -30,8 +21,8 @@ describe('admin layout', () => {
     }
     try {
       renderApp('/dashboard')
-      await user.click((await screen.findAllByRole('button', { name: 'Switch to dark mode' }))[0])
-      expect(document.documentElement).toHaveClass('dark')
+      await user.click((await screen.findAllByRole('button', { name: /Support Admin/ }))[0])
+      expect(await screen.findByRole('menu')).toBeInTheDocument()
     } finally {
       Storage.prototype.setItem = original
     }

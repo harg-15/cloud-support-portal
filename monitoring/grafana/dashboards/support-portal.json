@@ -941,6 +941,169 @@
       }
     },
     {
+      "id": 22,
+      "type": "row",
+      "title": "Support assistant",
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 39
+      },
+      "panels": []
+    },
+    {
+      "id": 23,
+      "type": "timeseries",
+      "title": "Assistant replies",
+      "description": "Replies per hour by what happened: answered, a request prepared, the status form shown, refused (rule-breaking messages), or failed (error, timeout).",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 0,
+        "y": 40
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "No chats yet",
+          "custom": {
+            "fillOpacity": 10,
+            "lineWidth": 2
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum by (outcome) (increase(portal_chat_replies_seconds_count{application=\"support-portal\"}[1h]))",
+          "legendFormat": "{{outcome}}"
+        }
+      ]
+    },
+    {
+      "id": 24,
+      "type": "timeseries",
+      "title": "Assistant reply time",
+      "description": "How long customers wait for a whole reply. A local model on a CPU takes tens of seconds; a cloud provider a few.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 8,
+        "y": 40
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "noValue": "No chats yet",
+          "custom": {
+            "fillOpacity": 10,
+            "lineWidth": 2
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "histogram_quantile(0.5, sum by (le) (rate(portal_chat_replies_seconds_bucket{application=\"support-portal\"}[15m])))",
+          "legendFormat": "median"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "histogram_quantile(0.95, sum by (le) (rate(portal_chat_replies_seconds_bucket{application=\"support-portal\"}[15m])))",
+          "legendFormat": "slowest 5%"
+        }
+      ]
+    },
+    {
+      "id": 25,
+      "type": "timeseries",
+      "title": "Assistant failures",
+      "description": "Replies that failed or timed out. If this climbs, the AI provider is down, out of credit, or the key is wrong.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 16,
+        "y": 40
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "No chats yet",
+          "custom": {
+            "fillOpacity": 10,
+            "lineWidth": 2
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum(increase(portal_chat_replies_seconds_count{application=\"support-portal\",outcome=~\"error|timeout|empty\"}[1h]))",
+          "legendFormat": "failed"
+        }
+      ]
+    },
+    {
       "id": 18,
       "type": "row",
       "title": "Java and database",
@@ -949,7 +1112,7 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 39
+        "y": 48
       },
       "panels": []
     },
@@ -966,7 +1129,7 @@
         "h": 8,
         "w": 8,
         "x": 0,
-        "y": 40
+        "y": 49
       },
       "targets": [
         {
@@ -1034,7 +1197,7 @@
         "h": 8,
         "w": 8,
         "x": 8,
-        "y": 40
+        "y": 49
       },
       "targets": [
         {
@@ -1102,7 +1265,7 @@
         "h": 8,
         "w": 8,
         "x": 16,
-        "y": 40
+        "y": 49
       },
       "targets": [
         {

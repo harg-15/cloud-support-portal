@@ -22,7 +22,6 @@ import { useAuth } from '../auth/AuthContext.ts'
 import { ACCOUNT_PATH } from '../auth/RequireAuth.tsx'
 import { initials } from '../utils/initials.ts'
 import Logo from './Logo.tsx'
-import ThemeToggle from './ThemeToggle.tsx'
 
 const SIDEBAR_WIDTH = 264
 
@@ -214,13 +213,6 @@ function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
       </Box>
       <Navigation onNavigate={onNavigate} />
       <Box sx={{ mt: 'auto', p: 1.5, display: 'grid', gap: 1 }}>
-        <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', pl: 1.5 }}>
-          <Typography variant="body2" sx={{ color: 'band.muted' }}>
-            Appearance
-          </Typography>
-          <ThemeToggle />
-        </Box>
-        <Divider sx={{ borderColor: 'rgba(255, 255, 255, 0.12)' }} />
         <UserMenu onNavigate={onNavigate} />
       </Box>
     </Box>
@@ -274,7 +266,6 @@ export default function AdminLayout() {
         <Logo variant="white" height={22} />
         <MockBadge />
         <Box sx={{ flex: 1 }} />
-        <ThemeToggle />
         <UserMenu compact />
       </Box>
 
