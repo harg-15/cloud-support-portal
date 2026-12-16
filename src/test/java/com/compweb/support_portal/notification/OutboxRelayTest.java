@@ -24,7 +24,7 @@ class OutboxRelayTest {
     private final OutboxEmailRepository outbox = mock(OutboxEmailRepository.class);
     private final RabbitTemplate rabbit = mock(RabbitTemplate.class);
     private final OutboxRelay relay = new OutboxRelay(outbox, rabbit,
-            new AppMailProperties(true, "no-reply@compwebsol.in", "support@compwebsol.in", ZoneId.of("Asia/Kolkata"),
+            new AppMailProperties(true, "no-reply@compwebsol.in", "support@compwebsol.in", "", ZoneId.of("Asia/Kolkata"),
                     List.of(Duration.ofSeconds(30)), Duration.ofDays(30)),
             Clock.fixed(NOW, ZoneOffset.UTC));
 

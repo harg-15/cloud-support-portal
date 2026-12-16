@@ -5,6 +5,7 @@ import com.compweb.support_portal.ticket.TicketCreatedEvent;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.mail.javamail.MimeMessageHelper;
 import org.springframework.stereotype.Service;
+import org.springframework.util.StringUtils;
 import org.thymeleaf.ITemplateEngine;
 import org.thymeleaf.context.Context;
 
@@ -68,6 +69,9 @@ public class EmailService {
         mailSender.send(mimeMessage -> {
             MimeMessageHelper message = new MimeMessageHelper(mimeMessage, StandardCharsets.UTF_8.name());
             message.setFrom(properties.from());
+            if (StringUtils.hasText(properties.replyTo())) {
+                message.setReplyTo(properties.replyTo());
+            }
             message.setTo(email.getToAddress());
             List<String> cc = email.cc();
             if (!cc.isEmpty()) {
