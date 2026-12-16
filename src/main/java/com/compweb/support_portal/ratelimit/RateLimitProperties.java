@@ -13,6 +13,10 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
  *                                still can't send thousands of emails from our address
  * @param loginFailuresPerClient  wrong passwords from one client IP
  * @param loginFailuresPerAccount wrong passwords for one admin email, from anywhere
+ * @param statusLookupsPerClient  status page lookups from one client IP
+ * @param chatMessagesPerClient   messages to the assistant from one client IP
+ * @param chatMessagesSiteWide    messages to the assistant from everyone together: a cap on what
+ *                                the AI provider can cost in a day, whatever happens
  */
 @ConfigurationProperties(prefix = "app.rate-limit")
 public record RateLimitProperties(
@@ -21,7 +25,9 @@ public record RateLimitProperties(
         List<Limit> ticketsSiteWide,
         List<Limit> loginFailuresPerClient,
         List<Limit> loginFailuresPerAccount,
-        List<Limit> statusLookupsPerClient) {
+        List<Limit> statusLookupsPerClient,
+        List<Limit> chatMessagesPerClient,
+        List<Limit> chatMessagesSiteWide) {
 
     public RateLimitProperties {
         ticketsPerClient = List.copyOf(ticketsPerClient);
@@ -29,5 +35,7 @@ public record RateLimitProperties(
         loginFailuresPerClient = List.copyOf(loginFailuresPerClient);
         loginFailuresPerAccount = List.copyOf(loginFailuresPerAccount);
         statusLookupsPerClient = List.copyOf(statusLookupsPerClient);
+        chatMessagesPerClient = List.copyOf(chatMessagesPerClient);
+        chatMessagesSiteWide = List.copyOf(chatMessagesSiteWide);
     }
 }
