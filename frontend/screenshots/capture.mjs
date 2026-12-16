@@ -137,7 +137,34 @@ const customerPages = [
       await page.getByText(/backup job/).waitFor()
     },
   },
+  {
+    name: 'customer-assistant',
+    go: async (page, base) => {
+      await page.route('**/api/chat', (route) =>
+        route.request().method() === 'GET'
+          ? route.fulfill({ contentType: 'application/json', body: '{"enabled":true}' })
+          : route.fulfill({ contentType: 'text/event-stream', body: ASSISTANT_REPLY }),
+      )
+      await page.goto(base)
+      await page.getByRole('button', { name: 'Ask the AI assistant' }).click()
+      await page.getByRole('button', { name: 'Our website is down' }).click()
+      await page.getByRole('button', { name: /Continue to the request form/ }).waitFor()
+    },
+  },
 ]
+
+// What the assistant answers for "Our website is down": urgent, so a request straight away
+const ASSISTANT_REPLY = [
+  ['text', { text: "Sorry about that. A site that's down for everyone needs our team, so here's a request ready to send.\n\nMeanwhile, check whether it opens on mobile data too; if it does, the problem is your office network." }],
+  ['action', {
+    type: 'request_draft',
+    subject: 'Company website is down',
+    description: 'Our website is not opening for anyone since this morning. It shows an error instead of the home page.',
+    complaintType: 'COMPLAINT',
+    priority: 'HIGH',
+  }],
+  ['done', {}],
+].map(([event, data]) => `event:${event}\ndata:${JSON.stringify(data)}\n\n`).join('')
 
 async function adminLogin(page, base) {
   await page.goto(`${base}/login`)
@@ -213,6 +240,12 @@ for (const [app, pages, base] of [
           reducedMotion: 'reduce',
         })
         const page = await context.newPage()
+        // The assistant's button shows on every customer page, as on the live site
+        if (app === 'customer') {
+          await page.route('**/api/chat', (route) =>
+            route.fulfill({ contentType: 'application/json', body: '{"enabled":true}' }),
+          )
+        }
         await go(page, base)
         await page.waitForLoadState('networkidle')
         // Let skeletons, images and fonts settle

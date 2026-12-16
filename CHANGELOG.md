@@ -1,24 +1,45 @@
 # Changelog
 
-## Unreleased
+## 2.0.0 (16 December 2026)
 
-- Emails can go through Gmail: see [deployment.md](docs/deployment.md#gmail). The local Docker
+The final version: an AI support assistant for customers, real email through Gmail, and
+monitoring with Grafana.
+
+### Support assistant
+- A chat on the customer website (the sparkle button). It walks customers through fixes for
+  email, websites, Tally on Cloud, printers, CCTV and more, three steps at a time, and when
+  that doesn't work, prepares a request that fills in the form. Questions about an existing
+  request open the status check inside the chat (#28).
+- Emails, phone numbers, card numbers, PAN and passwords are hidden before anything reaches
+  the AI. It has no access to tickets, answers only CompWeb support questions, and refuses
+  attempts to change its rules on the server. Nothing is stored (#28).
+- Works with Ollama on your own machine, OpenAI or Gemini, chosen in `.env`. Rate limited per
+  visitor and site-wide. See [docs/assistant.md](docs/assistant.md) (#28).
+
+### Monitoring
+- Prometheus and Grafana with a Support Portal dashboard: requests, emails, queues, response
+  times, errors, memory, database and the assistant. Six alerts are emailed to the support
+  team. See [docs/monitoring.md](docs/monitoring.md) (#27, #28).
+- `/actuator/prometheus` answers only private networks (#27).
+
+### Email
+- Emails can go through Gmail, see [deployment.md](docs/deployment.md#gmail). The local Docker
   stack uses the SMTP server from `.env` when `MAIL_HOST` is set, and Mailpit when it's left
-  out. An older `.env` with `MAIL_HOST=localhost` needs that line removed.
+  out (#26).
 - `APP_MAIL_REPLY_TO` sends customers' replies to our emails to the support team instead of
-  the sender address.
+  the sender address (#26).
+
+### Websites
+- Light and dark mode follow the browser or system setting on both websites; the theme
+  button is gone (#28).
+
+### Upgrading from 1.0.0
+- Add `GRAFANA_ADMIN_PASSWORD` to `.env`; production needs at least 16 characters.
+- Choose the assistant's provider (`APP_CHAT_PROVIDER`, `APP_CHAT_MODEL`, `APP_CHAT_API_KEY`)
+  or turn it off with `APP_CHAT_ENABLED=false`. Production won't start with a cloud provider
+  and no key.
 - The production check also requires `MAIL_PORT`.
-- Monitoring: Prometheus and Grafana with a Support Portal dashboard (requests, emails, queues,
-  response times, errors, memory, database) and five alerts emailed to the support team. See
-  [docs/monitoring.md](docs/monitoring.md). `/actuator/prometheus` answers only private networks.
-  New settings: `GRAFANA_ADMIN_PASSWORD` (required) and `ALERT_EMAIL`.
-- AI support assistant on the customer website: troubleshooting steps from CompWeb's help
-  guides first, then a prepared request the customer checks and sends; status questions show
-  the status form. Personal details are hidden before reaching the AI, off-topic and
-  rule-breaking messages are refused, nothing is stored, and replies are rate limited per
-  visitor and site-wide. Grafana shows its replies and alerts when it keeps failing. Works
-  with Ollama, OpenAI or Gemini. See
-  [docs/assistant.md](docs/assistant.md). New settings: `APP_CHAT_*`, `OLLAMA_BASE_URL`.
+- An older `.env` with `MAIL_HOST=localhost` needs that line removed.
 
 ## 1.0.0 (13 December 2026)
 
