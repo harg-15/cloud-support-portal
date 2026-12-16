@@ -80,6 +80,11 @@ jobs:
           export ADMIN_PASSWORD="$(grep '^ADMIN_PASSWORD=' .env | cut -d= -f2-)"
           scripts/smoke-test.sh
 
+      - name: Monitoring check
+        run: |
+          docker compose --profile app --profile monitoring up -d --wait --wait-timeout 180 prometheus grafana
+          GRAFANA_ADMIN_PASSWORD="$(grep '^GRAFANA_ADMIN_PASSWORD=' .env | cut -d= -f2-)" scripts/check-monitoring.sh
+
       - name: Set up Node 22
         uses: actions/setup-node@v5
         with:
@@ -123,8 +128,8 @@ jobs:
 
       - name: Show container logs
         if: failure()
-        run: docker compose --profile app logs --no-color
+        run: docker compose --profile app --profile monitoring logs --no-color
 
       - name: Stop the stack
         if: always()
-        run: docker compose --profile app down -v
+        run: docker compose --profile app --profile monitoring down -v
