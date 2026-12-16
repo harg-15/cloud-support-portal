@@ -60,6 +60,15 @@ It goes through the two nginx sites the way a person would:
 4. checks both emails,
 5. adds a note and a reply, and checks that only the reply is emailed.
 
+## Monitoring check (`scripts/check-monitoring.sh`)
+Run by CI once Prometheus and Grafana are up. It checks that Prometheus reaches the API and
+RabbitMQ and has the portal's metrics, that neither website serves the metrics, and that Grafana
+has the data source, the dashboard and all five alert rules, and asks for a login.
+
+```bash
+GRAFANA_ADMIN_PASSWORD=... scripts/check-monitoring.sh
+```
+
 ## Browser tests (`e2e/`)
 Playwright drives real browsers against the running Docker stack: the real API, database,
 nginx and Mailpit. Each test runs three times:

@@ -71,6 +71,7 @@ You only need Docker. No Java or Node on your machine.
 | Mailpit (every email the system sends) | http://localhost:8025 |
 | RabbitMQ management (email queues; `RABBITMQ_USER` / `RABBITMQ_PASSWORD`) | http://localhost:15672 |
 | API and Swagger UI | http://localhost:8080/swagger-ui.html |
+| Grafana (with `--profile monitoring`; `admin` / `GRAFANA_ADMIN_PASSWORD`) | http://localhost:3000 |
 
 The first build takes a few minutes; later ones reuse Docker's cache. `--wait` returns once
 every container passes its health check. Stop with `docker compose --profile app down`
@@ -117,6 +118,12 @@ queued in RabbitMQ and sent. If the mail server is down, it's retried after 30 s
 database until it's back. The customer never waits for any of this. Details in
 [docs/design.md](docs/design.md#64-email-notifications).
 
+### Monitoring
+`docker compose --profile app --profile monitoring up -d --wait` also starts Prometheus and
+Grafana. The **Support Portal** dashboard shows requests, emails, queues, response times and
+errors, and Grafana emails the support team when the API or RabbitMQ is down, emails fail or
+errors pile up. See [docs/monitoring.md](docs/monitoring.md).
+
 ## Tests
 | | Where | Run |
 |---|---|---|
@@ -148,6 +155,7 @@ Everything is set in `.env`; [.env.example](.env.example) explains each value.
 | `APP_MAIL_TIME_ZONE` | time zone for dates in emails (default `Asia/Kolkata`) |
 | `APP_MAIL_RETRY_DELAYS` | when to retry a failed email (default `30s,2m,10m,1h,6h`) |
 | `RABBITMQ_USER`, `RABBITMQ_PASSWORD` | the email queue; RabbitMQ creates this user on its first start |
+| `GRAFANA_ADMIN_PASSWORD`, `ALERT_EMAIL` | Grafana's admin password; where alerts go (default `APP_BACKOFFICE_EMAIL`) |
 | `APP_RATE_LIMIT_ENABLED` | keep `true`; `false` only for load and browser tests |
 | `CUSTOMER_DOMAIN`, `ADMIN_DOMAIN`, `ADMIN_ALLOWED_IPS`, `ACME_EMAIL` | production only: domains, office addresses, Let's Encrypt contact |
 | `BACKUP_INTERVAL_HOURS`, `BACKUP_KEEP_DAYS` | production only: backups (defaults 24 and 14) |

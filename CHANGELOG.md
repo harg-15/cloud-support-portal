@@ -8,6 +8,10 @@
 - `APP_MAIL_REPLY_TO` sends customers' replies to our emails to the support team instead of
   the sender address.
 - The production check also requires `MAIL_PORT`.
+- Monitoring: Prometheus and Grafana with a Support Portal dashboard (requests, emails, queues,
+  response times, errors, memory, database) and five alerts emailed to the support team. See
+  [docs/monitoring.md](docs/monitoring.md). `/actuator/prometheus` answers only private networks.
+  New settings: `GRAFANA_ADMIN_PASSWORD` (required) and `ALERT_EMAIL`.
 
 ## 1.0.0 (13 December 2026)
 

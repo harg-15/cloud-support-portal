@@ -59,6 +59,66 @@ services:
       - "1025:1025"   # SMTP
       - "8025:8025"   # web UI
 
+  # Monitoring: docker compose --profile app --profile monitoring up -d
+  # Prometheus collects the metrics; Grafana shows them at http://localhost:3000 and emails alerts
+  prometheus:
+    profiles: ["monitoring"]
+    image: prom/prometheus:v3.17.0
+    container_name: support-portal-prometheus
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=15d
+    ports:
+      - "127.0.0.1:9090:9090"
+    volumes:
+      - ./monitoring/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus:/prometheus
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:9090/-/ready"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+    restart: unless-stopped
+
+  grafana:
+    profiles: ["monitoring"]
+    image: grafana/grafana:13.3.3
+    container_name: support-portal-grafana
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?set GRAFANA_ADMIN_PASSWORD in .env (see .env.example)}
+      GF_SECURITY_DISABLE_GRAVATAR: "true"
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES: "false"
+      GF_NEWS_NEWS_FEED_ENABLED: "false"
+      GF_SERVER_ROOT_URL: http://localhost:3000
+      # Alert emails go through the same SMTP server as the portal's own (Mailpit unless .env says)
+      GF_SMTP_ENABLED: "true"
+      GF_SMTP_HOST: ${MAIL_HOST:-mailpit}:${MAIL_PORT:-1025}
+      GF_SMTP_USER: ${MAIL_USERNAME:-}
+      GF_SMTP_PASSWORD: ${MAIL_PASSWORD:-}
+      GF_SMTP_FROM_ADDRESS: ${ALERT_FROM:-${MAIL_USERNAME:-alerts@compwebsol.in}}
+      GF_SMTP_FROM_NAME: Support Portal alerts
+      ALERT_EMAIL: ${ALERT_EMAIL:-${APP_BACKOFFICE_EMAIL:-backoffice@example.com}}
+    ports:
+      - "127.0.0.1:3000:3000"
+    volumes:
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana:/var/lib/grafana
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:3000/api/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+    depends_on:
+      - prometheus
+    restart: unless-stopped
+
   # Spring Boot API, built from the Dockerfile in the repository root
   backend:
     profiles: ["app"]
@@ -117,3 +177,5 @@ volumes:
   pgdata:
   uploads:
   rabbitmq:
+  prometheus:
+  grafana:

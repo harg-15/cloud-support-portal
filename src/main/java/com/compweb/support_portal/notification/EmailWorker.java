@@ -1,5 +1,6 @@
 package com.compweb.support_portal.notification;
 
+import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -29,9 +30,12 @@ public class EmailWorker {
     private final TransactionTemplate transaction;
     private final List<Duration> retryDelays;
     private final Clock clock;
+    private final MeterRegistry metrics;
 
     public EmailWorker(OutboxEmailRepository outbox, EmailService emails, RabbitTemplate rabbit,
-                       TransactionTemplate transaction, AppMailProperties properties, Clock clock) {
+                       TransactionTemplate transaction, AppMailProperties properties, Clock clock,
+                       MeterRegistry metrics) {
+        this.metrics = metrics;
         this.outbox = outbox;
         this.emails = emails;
         this.rabbit = rabbit;
@@ -58,6 +62,7 @@ public class EmailWorker {
             email.sent(clock.instant());
             outbox.save(email);
         });
+        count(email, "sent");
         if (email.getAttempts() > 1) {
             log.info("Sent {} email for ticket {} on attempt {}", email.getKind().label(), email.getTicketNo(),
                     email.getAttempts());
@@ -75,6 +80,7 @@ public class EmailWorker {
                 outbox.save(email);
             });
             rabbit.convertAndSend("", EmailQueues.retry(delay), email.getId().toString());
+            count(email, "retry");
             log.warn("Could not send {} email for ticket {} (attempt {}), trying again in {}: {}",
                     email.getKind().label(), email.getTicketNo(), attempt, EmailQueues.compact(delay), reason);
         } else {
@@ -83,9 +89,15 @@ public class EmailWorker {
                 outbox.save(email);
             });
             rabbit.convertAndSend("", EmailQueues.FAILED, email.getId().toString());
+            count(email, "failed");
             log.error("Gave up on {} email for ticket {} after {} attempts: {}",
                     email.getKind().label(), email.getTicketNo(), attempt, reason);
         }
+    }
+
+    // One count per attempt: sent, retry (failed, will try again) or failed (given up)
+    private void count(OutboxEmail email, String outcome) {
+        metrics.counter("portal.emails.attempts", "kind", email.getKind().name(), "outcome", outcome).increment();
     }
 
     // Spring's mail exceptions repeat every nested cause over several lines. The deepest cause alone
