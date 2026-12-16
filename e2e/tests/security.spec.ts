@@ -4,12 +4,17 @@ import { ADMIN_URL, CUSTOMER_URL } from '../playwright.config.ts'
 // Plain HTTP checks: they don't depend on the screen size, so they run once
 test.beforeEach(({}, testInfo) => test.skip(testInfo.project.name !== 'desktop', 'Same on every device'))
 
-test('the public site only passes on submitting and checking a request', async ({ request }) => {
+test('the public site only passes on submitting and checking a request, and the assistant', async ({ request }) => {
   expect((await request.get(`${CUSTOMER_URL}/api/admin/tickets`)).status()).toBe(404)
   expect((await request.post(`${CUSTOMER_URL}/api/auth/login`, { data: {} })).status()).toBe(404)
   expect((await request.get(`${CUSTOMER_URL}/api/admin/users`)).status()).toBe(404)
   expect((await request.get(`${CUSTOMER_URL}/actuator/health`)).headers()['content-type']).toContain('text/html')
   expect((await request.get(`${CUSTOMER_URL}/api/tickets`)).status()).toBe(403)
+  // The assistant: GET says whether it's on, POST talks to it, nothing else gets through
+  expect((await request.get(`${CUSTOMER_URL}/api/chat`)).status()).toBe(200)
+  expect((await request.delete(`${CUSTOMER_URL}/api/chat`)).status()).toBe(403)
+  const tooBig = { messages: [{ role: 'USER', text: 'x'.repeat(70_000) }] }
+  expect((await request.post(`${CUSTOMER_URL}/api/chat`, { data: tooBig })).status()).toBe(413)
 })
 
 test('the admin API needs a valid token', async ({ request }) => {
