@@ -139,10 +139,11 @@ Everything is set in `.env`; [.env.example](.env.example) explains each value.
 | `JWT_SECRET` | signs admin logins; at least 32 characters (`openssl rand -base64 48`). Changing it signs everyone out |
 | `JWT_EXPIRY` | how long a login lasts, e.g. `1h` (default) |
 | `ADMIN_NAME`, `ADMIN_EMAIL`, `ADMIN_PASSWORD` | the first admin, created at startup if no user has that email. Further people are added on the Team page |
-| `MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD` | the SMTP server; defaults to Mailpit |
+| `MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD` | the SMTP server; empty means Mailpit. For Gmail see [deployment.md](docs/deployment.md#gmail) |
 | `MAIL_SMTP_AUTH`, `MAIL_STARTTLS` | `true` for a real SMTP server |
 | `APP_MAIL_FROM` | sender of every email |
 | `APP_BACKOFFICE_EMAIL` | the support team's address; gets every new request |
+| `APP_MAIL_REPLY_TO` | where customers' replies to our emails go; empty means the sender address |
 | `APP_MAIL_ENABLED` | `false` turns emails off |
 | `APP_MAIL_TIME_ZONE` | time zone for dates in emails (default `Asia/Kolkata`) |
 | `APP_MAIL_RETRY_DELAYS` | when to retry a failed email (default `30s,2m,10m,1h,6h`) |

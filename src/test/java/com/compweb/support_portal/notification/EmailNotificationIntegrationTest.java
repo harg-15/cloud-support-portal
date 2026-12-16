@@ -68,6 +68,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         "app.mail.enabled=true",
         "app.mail.from=CompWeb Support <no-reply@compwebsol.in>",
         "app.mail.backoffice=support-team@compwebsol.in",
+        "app.mail.reply-to=support-team@compwebsol.in",
         "spring.mail.host=127.0.0.1",
         // Short delays, so the retry tests take seconds
         "app.mail.retry-delays=1s,2s",
@@ -149,6 +150,7 @@ class EmailNotificationIntegrationTest {
         assertThat(addresses(customer.getRecipients(RecipientType.CC)))
                 .containsExactlyInAnyOrder("it-team@customer.com", "manager@customer.com");
         assertThat(addresses(customer.getFrom())).containsExactly("no-reply@compwebsol.in");
+        assertThat(addresses(customer.getReplyTo())).containsExactly(BACKOFFICE);
         assertThat(html(customer)).contains(ticketNo, "Rahul Sharma", "High", "Purchase order");
 
         MimeMessage backoffice = bySubject.get("[" + ticketNo + "] New Purchase order (High) from Customer Pvt. Ltd.");
@@ -302,6 +304,7 @@ class EmailNotificationIntegrationTest {
         assertThat(addresses(reply.getRecipients(RecipientType.CC)))
                 .containsExactlyInAnyOrder("it-team@customer.com", "manager@customer.com");
         assertThat(addresses(reply.getFrom())).containsExactly("no-reply@compwebsol.in");
+        assertThat(addresses(reply.getReplyTo())).containsExactly(BACKOFFICE);
         // SMTP sends line breaks as CRLF
         assertThat(html(reply).replace("\r\n", "\n")).contains("Rahul Sharma",
                 "We restarted the server.\nPlease check again.", "Test Admin", ticket.getTicketNo());

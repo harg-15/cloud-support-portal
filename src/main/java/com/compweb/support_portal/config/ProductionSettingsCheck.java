@@ -41,6 +41,7 @@ public class ProductionSettingsCheck implements ApplicationListener<ApplicationE
                     value -> notExample(value) && value.length() >= 12),
             new Rule("MAIL_HOST", "the SMTP server (not Mailpit)",
                     value -> notExample(value) && !value.equals("localhost") && !value.equals("mailpit")),
+            new Rule("MAIL_PORT", "the SMTP port, usually 587", SET),
             new Rule("MAIL_USERNAME", "the SMTP login", SET),
             new Rule("MAIL_PASSWORD", "the SMTP password", SET),
             new Rule("APP_BACKOFFICE_EMAIL", "the support team's address for new tickets",

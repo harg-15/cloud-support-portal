@@ -16,6 +16,7 @@ class ProductionSettingsCheckTest {
                 .withProperty("ADMIN_EMAIL", "admin@compwebsol.in")
                 .withProperty("ADMIN_PASSWORD", "a-strong-first-password")
                 .withProperty("MAIL_HOST", "smtp.compwebsol.in")
+                .withProperty("MAIL_PORT", "587")
                 .withProperty("MAIL_USERNAME", "portal@compwebsol.in")
                 .withProperty("MAIL_PASSWORD", "smtp-secret")
                 .withProperty("MAIL_SMTP_AUTH", "true")
@@ -44,12 +45,14 @@ class ProductionSettingsCheckTest {
                 .withProperty("JWT_SECRET", "changeme-generate-a-long-random-value")
                 .withProperty("MAIL_HOST", "mailpit")
                 .withProperty("APP_BACKOFFICE_EMAIL", "backoffice@example.com");
+        environment.setProperty("MAIL_PORT", "");
         environment.setProperty("MAIL_PASSWORD", "");
 
         assertThatThrownBy(() -> ProductionSettingsCheck.check(environment))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("JWT_SECRET")
                 .hasMessageContaining("MAIL_HOST")
+                .hasMessageContaining("MAIL_PORT")
                 .hasMessageContaining("MAIL_PASSWORD")
                 .hasMessageContaining("APP_BACKOFFICE_EMAIL")
                 .hasMessageNotContaining("POSTGRES_PASSWORD");

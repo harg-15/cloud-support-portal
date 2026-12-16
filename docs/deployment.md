@@ -45,9 +45,10 @@ Not starting: the prod profile needs these settings (see docs/deployment.md):
 | `POSTGRES_USER`, `POSTGRES_PASSWORD` | a database user and a long random password (`openssl rand -hex 24`) |
 | `JWT_SECRET` | `openssl rand -base64 48`; changing it signs everyone out |
 | `ADMIN_NAME`, `ADMIN_EMAIL`, `ADMIN_PASSWORD` | the first admin, at least 12 characters. Used only when no user with that email exists |
-| `MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD` | CompWeb's SMTP server, usually port 587 |
+| `MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD` | CompWeb's SMTP server, usually port 587. For Gmail see [Gmail](#gmail) |
 | `MAIL_SMTP_AUTH`, `MAIL_STARTTLS` | both `true` |
-| `APP_MAIL_FROM` | e.g. `CompWeb Support <no-reply@compwebsol.in>` |
+| `APP_MAIL_FROM` | e.g. `CompWeb Support <no-reply@compwebsol.in>`, without quotes |
+| `APP_MAIL_REPLY_TO` | optional; where customers' replies go, usually the support team's address |
 | `RABBITMQ_USER`, `RABBITMQ_PASSWORD` | a user other than `guest` and a password of at least 16 characters (`openssl rand -hex 24`). RabbitMQ creates the user on its first start; to change it later, change it in RabbitMQ too, or remove the `rabbitmq` volume (it only holds queued ids, see below) |
 | `APP_MAIL_RETRY_DELAYS` | optional; default `30s,2m,10m,1h,6h` |
 | `APP_BACKOFFICE_EMAIL` | the support team's address; every new ticket is sent here |
@@ -124,6 +125,39 @@ ssh -L 15672:localhost:15672 you@server
 then open http://localhost:15672 and log in with `RABBITMQ_USER` and `RABBITMQ_PASSWORD`. Queues
 to look at: `email.send` (waiting to be sent), `email.retry.*` (waiting for a retry) and
 `email.failed` (given up).
+
+### Gmail
+
+A Gmail account can send the portal's emails, up to about 500 recipients a day.
+
+1. Create a Gmail account for the portal (not a personal one), e.g. `compweb.support@gmail.com`.
+2. Turn on 2-Step Verification in its Google Account, under Security.
+3. Create an App Password at https://myaccount.google.com/apppasswords. Google shows it once,
+   as four groups of letters; use it without the spaces. If the page says the setting is not
+   available, 2-Step Verification isn't on yet, or the account is only a few hours old.
+4. In `.env`:
+
+   ```
+   MAIL_HOST=smtp.gmail.com
+   MAIL_PORT=587
+   MAIL_USERNAME=compweb.support@gmail.com
+   MAIL_PASSWORD=the App Password
+   MAIL_SMTP_AUTH=true
+   MAIL_STARTTLS=true
+   APP_MAIL_FROM=CompWeb Support <compweb.support@gmail.com>
+   APP_MAIL_REPLY_TO=cloudsupport@compwebsol.in
+   ```
+
+Gmail sends only as the account's own address, or as one added and verified under Gmail's
+Settings, Accounts, "Send mail as". Any other `APP_MAIL_FROM` is replaced with the Gmail address.
+If the App Password is deleted or the account's password changes, every send fails with
+`535 Authentication failed`; the emails wait and retry as above, so create a new App Password,
+restart the API and send the FAILED ones again.
+
+The same settings work on a development machine, in Docker and with `./mvnw spring-boot:run`:
+emails go through Gmail while `MAIL_HOST` is in `.env`, and to Mailpit when it's left out. The
+browser tests read emails from Mailpit, so comment out `MAIL_HOST` and `MAIL_PORT` before
+running them. The backend tests use their own mail settings and ignore these.
 
 ## 6. Backups
 
