@@ -55,8 +55,9 @@ public class AssistantActions {
                 parse(ComplaintType.class, requestType, ComplaintType.COMPLAINT),
                 parse(Priority.class, priority, Priority.MEDIUM));
         action.set(draft);
-        return "A draft request is now shown under your reply. In one short sentence, tell the customer to check "
-                + "it and press Continue, then add their contact details and send it.";
+        return "Done: the request is shown under your reply with a Continue button, and the form asks for "
+                + "everything else. Reply with one short sentence only, for example: \"I've got a request ready for "
+                + "our team below. Check it, press Continue and send it.\" Don't list fields or ask for details.";
     }
 
     public Optional<ChatAction> action() {
