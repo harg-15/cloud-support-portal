@@ -16,7 +16,8 @@
   guides first, then a prepared request the customer checks and sends; status questions show
   the status form. Personal details are hidden before reaching the AI, off-topic and
   rule-breaking messages are refused, nothing is stored, and replies are rate limited per
-  visitor and site-wide. Works with Ollama, OpenAI or Gemini. See
+  visitor and site-wide. Grafana shows its replies and alerts when it keeps failing. Works
+  with Ollama, OpenAI or Gemini. See
   [docs/assistant.md](docs/assistant.md). New settings: `APP_CHAT_*`, `OLLAMA_BASE_URL`.
 
 ## 1.0.0 (13 December 2026)

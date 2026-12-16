@@ -63,7 +63,7 @@ It goes through the two nginx sites the way a person would:
 ## Monitoring check (`scripts/check-monitoring.sh`)
 Run by CI once Prometheus and Grafana are up. It checks that Prometheus reaches the API and
 RabbitMQ and has the portal's metrics, that neither website serves the metrics, and that Grafana
-has the data source, the dashboard and all five alert rules, and asks for a login.
+has the data source, the dashboard and all six alert rules, and asks for a login.
 
 ```bash
 GRAFANA_ADMIN_PASSWORD=... scripts/check-monitoring.sh

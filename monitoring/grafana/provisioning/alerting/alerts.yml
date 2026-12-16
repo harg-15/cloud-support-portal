@@ -151,3 +151,35 @@ groups:
               type: threshold
               expression: A
               conditions: [{ evaluator: { type: gt, params: [0.05] } }]
+
+      - uid: assistant-failing
+        title: Support assistant keeps failing
+        condition: C
+        for: 10m
+        noDataState: OK
+        execErrState: Error
+        labels:
+          severity: warning
+        annotations:
+          summary: More than 5 assistant replies failed or timed out in the last 15 minutes.
+          description: >-
+            Customers see "The assistant can't answer right now". Check the AI provider: Ollama is
+            running, or the OpenAI or Gemini key is right and has credit. The API log has one line
+            per failed reply. APP_CHAT_ENABLED=false hides the chat until it's fixed.
+        data:
+          - refId: A
+            datasourceUid: prometheus
+            relativeTimeRange: { from: 900, to: 0 }
+            model:
+              refId: A
+              instant: true
+              range: false
+              expr: >-
+                sum(increase(portal_chat_replies_seconds_count{job="api",outcome=~"error|timeout|empty"}[15m])) or vector(0)
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions: [{ evaluator: { type: gt, params: [5] } }]

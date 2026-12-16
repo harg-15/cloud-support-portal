@@ -5,7 +5,7 @@
 #   1. Prometheus reaches the API and RabbitMQ
 #   2. the API's own metrics are there (tickets, emails, requests)
 #   3. the public sites don't expose the metrics
-#   4. Grafana has the data source, the dashboard and all five alert rules
+#   4. Grafana has the data source, the dashboard and all six alert rules
 #
 # Usage: GRAFANA_ADMIN_PASSWORD=... scripts/check-monitoring.sh
 set -euo pipefail
@@ -47,8 +47,8 @@ auth=(-u "admin:$GRAFANA_ADMIN_PASSWORD")
 [ "$(curl -s "${auth[@]}" "$GRAFANA/api/dashboards/uid/support-portal" | json 'd["dashboard"]["title"]')" = "Support Portal" ] \
   || fail "Grafana has no Support Portal dashboard"
 rules=$(curl -s "${auth[@]}" "$GRAFANA/api/v1/provisioning/alert-rules" | json 'len(d)')
-[ "$rules" = 5 ] || fail "Grafana has $rules alert rules, expected 5"
-pass "Grafana has the data source, the dashboard and 5 alert rules"
+[ "$rules" = 6 ] || fail "Grafana has $rules alert rules, expected 6"
+pass "Grafana has the data source, the dashboard and 6 alert rules"
 [ "$(curl -s -o /dev/null -w '%{http_code}' "$GRAFANA/api/dashboards/uid/support-portal")" = 401 ] \
   || fail "Grafana shows dashboards without a login"
 pass "Grafana needs a login"

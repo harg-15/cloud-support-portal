@@ -53,6 +53,9 @@ Below it:
 - **Emails in the outbox**: unsent emails in the database, by status.
 - **Requests per second** by HTTP status, **Response time**, **Slowest endpoints**, and
   **Rate limited (429)**: requests per minute turned away by the rate limits.
+- **Support assistant**: replies per hour by outcome (`answered`, `request_draft`,
+  `status_check`, `refused`, or `error` and `timeout` when the AI provider failed), how long a
+  whole reply takes, and failures.
 - **Memory**, **CPU** and **Database connections** of the API.
 
 Pick the time range at the top right (last hour, 24 hours, 7 days...). Hover over a graph to
@@ -74,6 +77,7 @@ that's empty) through the same SMTP server as the portal's emails:
 | Emails were given up | any email is FAILED |
 | Mail server keeps failing | emails have waited for a retry for 15 minutes |
 | Many server errors | more than 5% of API requests fail with a 5xx for 5 minutes |
+| Support assistant keeps failing | more than 5 assistant replies failed or timed out in 15 minutes, for 10 minutes |
 
 Each email says what's wrong and where to look. While a problem lasts, the email is repeated
 every 4 hours; when it's over, a "resolved" email follows. **Alerting > Alert rules** in Grafana
@@ -97,6 +101,7 @@ status with response-time buckets, JVM memory and CPU, and database connections.
 | `portal_tickets_received_total{type, priority}` | support requests received |
 | `portal_emails_attempts_total{kind, outcome}` | each send attempt: `sent`, `retry` or `failed` |
 | `portal_emails_outbox{status}` | emails in the outbox table, counted every 30 seconds |
+| `portal_chat_replies_seconds{outcome}` | assistant replies: how many and how long, by outcome |
 
 None of them carries a name, an email address or a ticket's content.
 
