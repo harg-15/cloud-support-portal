@@ -174,7 +174,14 @@ then open http://localhost:3000 and log in as `admin` with `GRAFANA_ADMIN_PASSWO
 emailed to `ALERT_EMAIL`, or `APP_BACKOFFICE_EMAIL` when that's empty. The dashboard and every
 alert are explained in [monitoring.md](monitoring.md).
 
-## 7. Backups
+## 7. Support assistant
+Pick the AI provider in `.env` before going live: `APP_CHAT_PROVIDER=openai` or
+`google-genai` with `APP_CHAT_API_KEY` and `APP_CHAT_MODEL`, or Ollama on a server with
+`OLLAMA_BASE_URL`. The API refuses to start when a cloud provider has no key or model. Then run
+the practice questions once against the new provider (see [assistant.md](assistant.md)).
+To launch without the assistant, set `APP_CHAT_ENABLED=false`.
+
+## 8. Backups
 
 The `backup` container writes, every `BACKUP_INTERVAL_HOURS`:
 
@@ -202,7 +209,7 @@ It asks for confirmation, stops the API, restores the database and the screensho
 backup, and starts the API again. Everything written after the backup is lost. Practise it
 once on a test machine, so the first time isn't an emergency.
 
-## 8. Updating
+## 9. Updating
 
 ```
 git pull
