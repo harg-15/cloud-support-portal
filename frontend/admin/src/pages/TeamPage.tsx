@@ -156,7 +156,7 @@ export default function TeamPage() {
                   <Avatar
                     aria-hidden
                     // Grey for someone switched off. Dimming the whole row made its labels too faint to read
-                    sx={{ width: 40, height: 40, fontSize: '0.875rem', fontWeight: 600, bgcolor: member.active ? 'primary.main' : 'grey.700', color: 'common.white' }}
+                    sx={{ width: 40, height: 40, fontSize: '0.875rem', fontWeight: 600, bgcolor: member.active ? 'primary.main' : 'grey.700', color: member.active ? 'primary.contrastText' : 'common.white' }}
                   >
                     {initials(member.name)}
                   </Avatar>
