@@ -89,7 +89,9 @@ public class ChatService {
             if (i == turns.size() - 1) hiddenNow = clean.hidden();
         }
 
-        if (OffLimits.matches(turns.getLast().text())) {
+        // Every message, not just the last: the browser sends the whole chat, so an "assistant"
+        // message could be made up too
+        if (turns.stream().anyMatch(turn -> OffLimits.matches(turn.text()))) {
             finish(Timer.start(metrics), "refused", turns.size(), OffLimits.REFUSAL.length());
             return Flux.just(event("text", Map.of("text", OffLimits.REFUSAL)), event("done", Map.of()));
         }
