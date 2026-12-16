@@ -44,6 +44,7 @@ the status at any time with the ticket number and their email address.
 | | |
 |---|---|
 | ![Ticket detail](docs/screenshots/admin-ticket-detail-desktop-light.png) | ![Status page on a phone](docs/screenshots/customer-status-phone-light.png) |
+| ![The assistant preparing a request](docs/screenshots/customer-assistant-desktop-light.png) | ![The assistant on a phone, dark mode](docs/screenshots/customer-assistant-phone-dark.png) |
 
 Every screen, at phone, tablet and desktop size in light and dark mode, is in
 [docs/ui-design.md](docs/ui-design.md#screenshots).
