@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- Emails can go through Gmail: see [deployment.md](docs/deployment.md#gmail). The local Docker
+  stack uses the SMTP server from `.env` when `MAIL_HOST` is set, and Mailpit when it's left
+  out. An older `.env` with `MAIL_HOST=localhost` needs that line removed.
+- `APP_MAIL_REPLY_TO` sends customers' replies to our emails to the support team instead of
+  the sender address.
+- The production check also requires `MAIL_PORT`.
+
 ## 1.0.0 (13 December 2026)
 
 The first release. Everything in the design document is built, tested on desktop and
